@@ -111,7 +111,7 @@ def card_image(card_id: str):
         conn.close()
     if not row:
         raise HTTPException(404, f"Unknown card {card_id}")
-    path = db.image_path(card_id, row["set_id"])
-    if not path.exists():
-        raise HTTPException(404, "Image not cached. Run the sync.")
-    return FileResponse(path, media_type="image/webp")
+    path = db.find_image(card_id, row["set_id"])
+    if not path:
+        raise HTTPException(404, "Image not cached (run the sync, or TCGdex has none for this card)")
+    return FileResponse(path, media_type="image/png" if path.suffix == ".png" else "image/webp")

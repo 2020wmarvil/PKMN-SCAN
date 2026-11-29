@@ -107,6 +107,8 @@ async def test_sync_set_fetches_cards_and_images(cards, delta_reign):
             if card_id == "me06-055":
                 return httpx.Response(503)  # always failing card
             return httpx.Response(200, json=cards[card_id])
+        if "/138/" in path:  # like sv03.5-163: no high.webp, but a high.png
+            return httpx.Response(200, content=b"png") if path.endswith("/high.png") else httpx.Response(404)
         if path.endswith("/high.webp"):
             return httpx.Response(200, content=b"img")
         return httpx.Response(404)
@@ -118,9 +120,28 @@ async def test_sync_set_fetches_cards_and_images(cards, delta_reign):
     async with TCGdex(base="https://example.test/v2/en", transport=httpx.MockTransport(handler), sleep=no_sleep, max_retries=2) as api:
         r = await sync.sync_set(api, conn, "me06", refresh=False, images=True)
         assert (r.cards_total, r.cards_fetched, r.cards_failed) == (3, 2, ["me06-055"])
-        assert r.images_downloaded == 2
-        assert db.image_path("me06-078", "me06").read_bytes() == b"img"
+        assert (r.images_downloaded, r.images_failed) == (2, [])
+        assert db.find_image("me06-078", "me06").read_bytes() == b"img"
+        assert db.find_image("me06-138", "me06").suffix == ".png"
 
         # Second run only retries what is missing.
         again = await sync.sync_set(api, conn, "me06", refresh=False, images=True)
         assert (again.cards_fetched, again.images_downloaded) == (0, 0)
+
+
+async def test_image_missing_everywhere_is_not_a_failure(cards, delta_reign):
+    def handler(request):
+        path = request.url.path
+        if path.endswith("/sets/me06"):
+            return httpx.Response(200, json=delta_reign | {"cards": [{"id": "me06-078"}]})
+        if "/cards/" in path:
+            return httpx.Response(200, json=cards["me06-078"])
+        return httpx.Response(404)  # no image in any format, like 30th-B Mew
+
+    async def no_sleep(_):
+        pass
+
+    conn = db.connect()
+    async with TCGdex(base="https://example.test/v2/en", transport=httpx.MockTransport(handler), sleep=no_sleep, max_retries=2) as api:
+        r = await sync.sync_set(api, conn, "me06", refresh=False, images=True)
+    assert (r.images_downloaded, r.images_missing, r.images_failed) == (0, 1, [])

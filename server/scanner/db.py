@@ -183,5 +183,17 @@ def counts(conn: sqlite3.Connection) -> dict:
     }
 
 
-def image_path(card_id: str, set_id: str) -> Path:
-    return config.IMAGES_DIR / set_id / f"{card_id}.webp"
+IMAGE_EXTS = (".webp", ".png")
+
+
+def image_path(card_id: str, set_id: str, ext: str = ".webp") -> Path:
+    return config.IMAGES_DIR / set_id / f"{card_id}{ext}"
+
+
+def find_image(card_id: str, set_id: str) -> Path | None:
+    """The cached image for a card, whichever format it was downloaded in."""
+    for ext in IMAGE_EXTS:
+        p = image_path(card_id, set_id, ext)
+        if p.exists():
+            return p
+    return None

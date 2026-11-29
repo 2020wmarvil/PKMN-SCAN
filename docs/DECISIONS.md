@@ -28,7 +28,12 @@ Checked 2026-11-29.
 - Some cards have no price at all (me06-055 Nidoran♀). UI must handle "no price".
 - Rarity labels are imprecise for some cards (uncommons shown as "Common").
 - Intermittent 503 / "no available server" errors, so cache everything locally and retry with backoff.
-- Images: `{image}/high.webp` (~77 KB), `{image}/low.webp` (~19 KB).
+- Images: `{image}/high.webp` (~77 KB), `{image}/low.webp` (~19 KB). A few cards have no `high.webp` but do have `high.png` or `low.webp`, so the sync falls back.
+- No bulk endpoint includes prices (list endpoints are brief, GraphQL has no `pricing`), so the sync fetches each card. Full SV + ME sync takes about 4 minutes.
+
+### Cache after the first full sync (2026-11-29)
+30 sets, 5,137 cards (5,017 with TCGplayer prices), 387 MB of images, 21 MB SQLite.
+253 cards have no image on TCGdex, so image matching can't find them: MEP Black Star Promos (112, all of them), SVP promos (34), My First Battle (34), 30th Classic Collection (30), basic energy sets (40), and 3 Mew cards in 30th Celebration. None of these come in normal booster packs except the energies, which aren't worth anything. If promos matter later, OCR of the collector number can still identify them.
 
 Rejected: pokemontcg.io. TCGplayer prices were 6 weeks stale, the newest set has no prices, flaky 502s, and it appears to be winding down in favour of Scrydex (paid).
 

@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import config, db
-from .tcgdex import TCGdex, TCGdexError
+from .tcgdex import NotFound, TCGdex, TCGdexError
 
 
 @dataclass
@@ -39,12 +39,21 @@ async def _fetch_card(api: TCGdex, card_id: str) -> dict | Exception:
         return e
 
 
+# Some cards list an image but have no high.webp (e.g. sv03.5-163), so fall back.
+IMAGE_CANDIDATES = (("high.webp", ".webp"), ("high.png", ".png"), ("low.webp", ".webp"))
+
+
 async def _download_image(api: TCGdex, card_id: str, set_id: str, image_base: str) -> Exception | None:
-    try:
-        await api.download(f"{image_base}/high.webp", db.image_path(card_id, set_id))
-        return None
-    except TCGdexError as e:
-        return e
+    """None on success, NotFound if TCGdex has no file at all, other errors on failure."""
+    for name, ext in IMAGE_CANDIDATES:
+        try:
+            await api.download(f"{image_base}/{name}", db.image_path(card_id, set_id, ext))
+            return None
+        except NotFound as e:
+            last = e
+        except TCGdexError as e:
+            return e
+    return last
 
 
 async def sync_set(api: TCGdex, conn: sqlite3.Connection, set_id: str, *, refresh: bool, images: bool) -> SetResult:
@@ -73,11 +82,13 @@ async def sync_set(api: TCGdex, conn: sqlite3.Connection, set_id: str, *, refres
         for row in conn.execute("SELECT id, image_base FROM cards WHERE set_id = ?", (set_id,)):
             if not row["image_base"]:
                 res.images_missing += 1
-            elif not db.image_path(row["id"], set_id).exists():
+            elif not db.find_image(row["id"], set_id):
                 jobs.append((row["id"], row["image_base"]))
         errs = await asyncio.gather(*(_download_image(api, cid, set_id, base) for cid, base in jobs))
         for (cid, _), err in zip(jobs, errs):
-            if err:
+            if isinstance(err, NotFound):
+                res.images_missing += 1
+            elif err:
                 res.images_failed.append(cid)
             else:
                 res.images_downloaded += 1
