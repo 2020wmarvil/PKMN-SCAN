@@ -7,6 +7,8 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "httpx>=0.27",
+    "opencv-python-headless>=5.1.0.95",
+    "numpy>=2.5.5",
 ]
 
 [dependency-groups]
@@ -19,4 +21,4 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "tests"]

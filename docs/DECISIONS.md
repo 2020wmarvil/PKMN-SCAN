@@ -13,6 +13,15 @@
 ## Identification
 Hybrid: detect card corners, warp flat, embedding nearest-neighbour search against an index built from TCGdex card images, then OCR the bottom-left collector number to pick the exact printing among reprints. UI shows the best match and a confidence %.
 
+## Card detection (phase 2)
+- The browser owns the webcam (Windows usually allows only one app on the C920) and streams JPEG frames over a WebSocket; one reply per frame gives natural backpressure.
+- Coarse stage on a 640px copy: Canny (fixed thresholds 20/50, because brightness-relative thresholds lose the silver border on light desks) plus Otsu maps; each large contour starts from its min-area rectangle.
+- Each side is fitted with RANSAC: lines must cover 40% of the side (rejects a thumb's arc) and the outermost well-supported line wins (rejects the card's inner border line). Sides are intersected, so rounded corners don't matter. Histogram-of-offsets fitting was tried first and failed because perspective tilts each edge relative to the starting rectangle.
+- Fine stage repeats the side fit on full-resolution Canny edges.
+- Synthetic test scenes (procedural cards on dark, wood, light and cloth backgrounds, with and without a thumb): 399/400 within 2% of true corners, median error 0.1-0.3% of the diagonal, 0/80 false positives on empty backgrounds, ~10 ms per frame at 720p and 1080p.
+- Tracker locks after N steady frames when the flattened card is sharp enough; a card swap is detected by comparing normalised 32x45 thumbnails, so a new card slid in without an empty frame still triggers. Removing a card and showing it again locks again (packs can have duplicates).
+- Known gaps: a card upside down is flattened upside down (phase 3 will match both orientations); sharpness threshold needs tuning on real cards.
+
 ## Variants (normal / reverse holo / holo)
 Must be detected, not guessed.
 1. TCGplayer price keys tell us which variants exist for a card (TCGdex `variants` flags are unreliable for new sets, e.g. me06-001 says no reverse but has a reverse price).

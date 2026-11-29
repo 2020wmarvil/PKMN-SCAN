@@ -5,15 +5,21 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, RedirectResponse
 
 from . import config, db
 from .pricing import price_summary
 from .tcgdex import NotFound, TCGdex, TCGdexError
+from .vision.session import ScanSession
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
 @asynccontextmanager
@@ -115,3 +121,42 @@ def card_image(card_id: str):
     if not path:
         raise HTTPException(404, "Image not cached (run the sync, or TCGdex has none for this card)")
     return FileResponse(path, media_type="image/png" if path.suffix == ".png" else "image/webp")
+
+
+# ---------------------------------------------------------------- scanning
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/debug")
+
+
+@app.get("/debug", include_in_schema=False)
+def debug_page():
+    return FileResponse(STATIC_DIR / "debug.html")
+
+
+@app.websocket("/ws/scan")
+async def ws_scan(ws: WebSocket):
+    """Browser sends JPEG frames as binary messages and settings as JSON text.
+    Each frame gets one JSON reply, so the browser sends the next frame only
+    after the reply arrives (natural backpressure)."""
+    await ws.accept()
+    session = ScanSession()
+    await ws.send_json({"type": "settings", **session.settings()})
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes") is not None:
+                reply = await asyncio.to_thread(session.process, msg["bytes"])
+            elif msg.get("text"):
+                try:
+                    reply = session.configure(json.loads(msg["text"]))
+                except (ValueError, TypeError) as e:
+                    reply = {"type": "error", "message": f"bad settings: {e}"}
+            else:
+                continue
+            await ws.send_json(reply)
+    except WebSocketDisconnect:
+        pass

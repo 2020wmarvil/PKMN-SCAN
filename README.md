@@ -4,7 +4,7 @@ Hold a card up to your webcam and see what it is and what it's worth. Built for 
 
 Local only. Modern English cards (Scarlet & Violet and Mega Evolution). Prices from TCGplayer via [TCGdex](https://tcgdex.dev).
 
-Status: phase 1 of the [roadmap](docs/ROADMAP.md) (card data cache and API). See [docs/DECISIONS.md](docs/DECISIONS.md) for why things are the way they are, and open `mockups/index.html` for the UI designs.
+Status: phase 2 of the [roadmap](docs/ROADMAP.md) (finding and flattening the card in the webcam image). See [docs/DECISIONS.md](docs/DECISIONS.md) for why things are the way they are, and open `mockups/index.html` for the UI designs.
 
 ## Setup
 
@@ -39,6 +39,15 @@ uv run uvicorn scanner.api:app --reload --port 8000
 | `GET /api/search?q=eevee` | Search cached cards by name |
 | `GET /api/cards/{id}` | Card details, price summary per variant, price history. Prices older than 24h are re-fetched; if TCGdex is down you get the cached copy with `stale: true` |
 | `GET /api/cards/{id}/image` | Cached card image |
+
+## Vision debug page
+
+With the API running, open http://localhost:8000/debug and allow camera access. Hold a card up to the webcam:
+
+- **Amber outline**: card found, waiting for it to be held steady and sharp. The green bar along the top edge is the steadiness progress.
+- **Green outline + flash**: card captured. Captures appear along the bottom and (with "save captures" on) are written to `data/captures/`.
+- **Edge map**: what the detector sees. If the card's outline isn't a clean closed shape here, try a darker, plainer background or more light.
+- **Tracker settings**: sliders change the steadiness, sharpness and card-change thresholds live.
 
 ## Tests
 

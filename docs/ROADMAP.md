@@ -8,7 +8,8 @@ Code in `server/scanner/` (`tcgdex.py`, `db.py`, `pricing.py`, `sync.py`, `api.p
 - Sync script: pull every modern English set and card from TCGdex with retry/backoff, store metadata + prices, download card images (low res for the index).
 - Price refresh on demand (cached, refreshed daily).
 
-## Phase 2: Find and flatten the card
+## Phase 2: Find and flatten the card (built, tuning on real cards pending)
+Code in `server/scanner/vision/` (`detect.py`, `tracker.py`, `session.py`), WebSocket `/ws/scan`, debug page `/debug`.
 - Browser streams frames to the local server (WebSocket).
 - OpenCV: find the card's four corners, perspective-warp to a flat 630x880 image.
 - "Held steady" detection so each card is scanned once, and "card changed" detection so the next one triggers.
