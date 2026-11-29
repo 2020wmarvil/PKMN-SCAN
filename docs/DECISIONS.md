@@ -22,6 +22,17 @@ Hybrid: detect card corners, warp flat, embedding nearest-neighbour search again
 - Tracker locks after N steady frames when the flattened card is sharp enough; a card swap is detected by comparing normalised 32x45 thumbnails, so a new card slid in without an empty frame still triggers. Removing a card and showing it again locks again (packs can have duplicates).
 - Known gaps: a card upside down is flattened upside down (phase 3 will match both orientations); sharpness threshold needs tuning on real cards.
 
+### First real test (face cam) and the target box
+- The webcam is a face cam pointed at the room (monitors, shelves, the user), and the user won't re-angle it. Cards are held up by hand: small in frame, edges broken by fingers, low contrast against a light shirt, and the C920 autofocus stays on the face.
+- The detector found nothing on the held cards and repeatedly "captured" the monitors: a 16:9 screen on its side is 0.56 wide/tall, inside the old 35% aspect tolerance of 0.716.
+- Changes:
+  - **Target box**: a card-shaped box on screen (size and position adjustable); only the box plus a 15% margin is searched, so the room is ignored and the card is processed at higher resolution. Cards cut off by the search edge are rejected.
+  - Aspect tolerance 35% -> 20%, and quads must be upright (long sides within 45 degrees of vertical). A card's art box (landscape, ~1.47) rotated 90 degrees looks exactly card-shaped, so this also rejects art boxes.
+  - Candidates are scored by edge coverage (how much of the outline lies on real image edges), and a card-like quad just inside another one gives way to the outer one (the card's inner border is a crisp card-shaped rectangle).
+  - In target mode, extra candidates come from the strongest and outermost lines near each side of the target box, including quads with one side inferred from the other three and the card's proportions (for an invisible edge).
+  - Debug page: mirrored preview, target box sliders, frame recording to `data/frames/`, manual focus and zoom when the browser exposes them.
+- Synthetic face-cam scenes (light shirt, head, monitors, thumb) still fail when two edges are invisible at once; those tests are marked xfail. Next step is tuning on recorded real frames.
+
 ## Variants (normal / reverse holo / holo)
 Must be detected, not guessed.
 1. TCGplayer price keys tell us which variants exist for a card (TCGdex `variants` flags are unreliable for new sets, e.g. me06-001 says no reverse but has a reverse price).

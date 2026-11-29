@@ -108,3 +108,30 @@ def scene(seed: int, bg_kind: str = "dark", thumb: bool = False):
     if thumb:
         img = add_thumb(img, quad, rng)
     return img, quad, card
+
+
+def facecam_scene(seed: int, thumb: bool = True, target=None):
+    """Face-cam style frame: light room, two dark monitors, a head-sized blob,
+    and a card held roughly inside the target box."""
+    from scanner.vision.detect import Target
+    rng = np.random.default_rng(seed)
+    h, w = 720, 1280
+    img = make_background(rng, "light", (h, w))
+    # monitors: dark screens with light bezels
+    for x in (560, 900):
+        cv2.rectangle(img, (x - 6, 300 - 6), (x + 320 + 6, 480 + 6), (200, 200, 200), -1)
+        cv2.rectangle(img, (x, 300), (x + 320, 480), (30, 30, 34), -1)
+    cv2.ellipse(img, (420, 260), (150, 190), 0, 0, 360, (60, 70, 110), -1)  # head
+    cv2.rectangle(img, (200, 520), (760, 720), (190, 185, 180), -1)          # shirt
+    target = target or Target()
+    x0, y0, x1, y1 = target.box(w, h)
+    cw, ch = (x1 - x0) * rng.uniform(0.8, 0.95), (y1 - y0) * rng.uniform(0.8, 0.95)
+    cx, cy = (x0 + x1) / 2 + rng.uniform(-0.05, 0.05) * cw, (y0 + y1) / 2 + rng.uniform(-0.05, 0.05) * ch
+    a = np.deg2rad(rng.uniform(-8, 8))
+    rect = np.array([[-cw / 2, -ch / 2], [cw / 2, -ch / 2], [cw / 2, ch / 2], [-cw / 2, ch / 2]])
+    rot = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    quad = (rect @ rot.T + [cx, cy] + rng.normal(0, 0.015 * ch, (4, 2))).astype(np.float32)
+    out = compose(make_card(rng), img, quad, blur=1.5)
+    if thumb:
+        out = add_thumb(out, quad, rng)
+    return out, quad

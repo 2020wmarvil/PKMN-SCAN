@@ -59,3 +59,30 @@ def test_sharpness_drops_with_blur():
     import cv2
     img, _, _ = scene(5, "dark")
     assert sharpness(img) > sharpness(cv2.GaussianBlur(img, (0, 0), 4)) * 2
+
+
+def test_sideways_monitor_is_not_a_card():
+    import cv2
+    img = make_background(np.random.default_rng(3), "light")
+    # a 16:9 dark screen standing on its side, card-sized
+    cv2.rectangle(img, (500, 100), (500 + 281, 600), (30, 30, 34), -1)
+    assert detect_card(img) is None
+
+
+@pytest.mark.xfail(reason="Synthetic face-cam scene: when two card edges are invisible (light shirt behind "
+                   "the silver border, head and thumb on another side) detection fails. Tune on real frames.", strict=False)
+@pytest.mark.parametrize("seed", range(10))
+def test_facecam_target_box_finds_held_card(seed):
+    from synth import facecam_scene
+    from scanner.vision.detect import Target
+    img, quad = facecam_scene(seed)
+    det = detect_card(img, target=Target())
+    assert det is not None
+    assert corner_error(det.corners, quad) < 0.02
+
+
+def test_target_box_ignores_cards_outside_it():
+    from scanner.vision.detect import Target
+    img, quad, _ = scene(4, "dark")
+    far = Target(cx=0.95 if quad[:, 0].mean() < 640 else 0.05, cy=0.5, height=0.3)
+    assert detect_card(img, target=far) is None

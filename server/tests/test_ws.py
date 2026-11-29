@@ -17,7 +17,7 @@ def test_streaming_frames_captures_the_card(tmp_data_dir):
         hello = ws.receive_json()
         assert hello["type"] == "settings" and hello["tracker"]["steady_frames"] > 0
 
-        ws.send_json({"debug": True, "save_captures": True, "tracker": {"min_sharpness": 5, "steady_frames": 3}})
+        ws.send_json({"debug": True, "save_captures": True, "target": None, "tracker": {"min_sharpness": 5, "steady_frames": 3}})
         s = ws.receive_json()
         assert s["debug"] is True and s["tracker"]["steady_frames"] == 3
 
@@ -49,3 +49,22 @@ def test_debug_page_is_served():
     with TestClient(app) as client:
         r = client.get("/debug")
         assert r.status_code == 200 and "PKMN//SCAN" in r.text
+
+
+def test_recording_saves_raw_frames(tmp_data_dir):
+    rng = np.random.default_rng(2)
+    frame = jpeg(make_background(rng, "dark"))
+    with TestClient(app) as client, client.websocket_connect("/ws/scan") as ws:
+        ws.receive_json()
+        ws.send_json({"record": True, "target": {"cx": 0.4, "cy": 0.5, "height": 0.7}})
+        s = ws.receive_json()
+        assert s["recording"].startswith("frames/") and s["target"]["cx"] == 0.4
+        for _ in range(9):
+            ws.send_bytes(frame)
+            m = ws.receive_json()
+        assert m["recorded"] == 3 and m["target_box"] is not None
+        ws.send_json({"record": False})
+        assert ws.receive_json()["recording"] is None
+    folder = tmp_data_dir / s["recording"]
+    assert len(list(folder.glob("*.jpg"))) == 3
+    assert (folder / "settings.json").exists()

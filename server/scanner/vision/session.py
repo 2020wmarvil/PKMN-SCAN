@@ -12,8 +12,10 @@ import cv2
 import numpy as np
 
 from .. import config
-from .detect import detect_card, warp_card
+from .detect import Target, detect_card, warp_card
 from .tracker import CardTracker, TrackerConfig
+
+RECORD_EVERY = 3  # when recording, keep every 3rd frame (~10 fps at 30 fps)
 
 
 def data_url(img: np.ndarray, quality: int = 85) -> str:
@@ -26,17 +28,40 @@ class ScanSession:
         self.tracker = CardTracker()
         self.debug = False
         self.save_captures = False
+        self.target: Target | None = Target()
+        self.recording: str | None = None  # folder under data/frames while recording
+        self._frame_no = 0
+        self._recorded = 0
 
     def settings(self) -> dict:
-        return {"debug": self.debug, "save_captures": self.save_captures, "tracker": asdict(self.tracker.cfg)}
+        return {
+            "debug": self.debug,
+            "save_captures": self.save_captures,
+            "tracker": asdict(self.tracker.cfg),
+            "target": asdict(self.target) if self.target else None,
+            "recording": self.recording,
+        }
 
     def configure(self, msg: dict) -> dict:
         """Apply settings from the browser: {"debug": bool, "save_captures": bool,
-        "tracker": {...TrackerConfig fields}, "reset": bool}."""
+        "tracker": {...TrackerConfig fields}, "target": {cx, cy, height} | null,
+        "record": bool, "reset": bool}."""
         if "debug" in msg:
             self.debug = bool(msg["debug"])
         if "save_captures" in msg:
             self.save_captures = bool(msg["save_captures"])
+        if "target" in msg:
+            t = msg["target"]
+            self.target = None if t is None else Target(
+                **{k: float(t.get(k, getattr(self.target or Target(), k))) for k in ("cx", "cy", "height")}
+            )
+        if "record" in msg:
+            if msg["record"] and not self.recording:
+                self.recording = f"frames/{datetime.now():%Y%m%d-%H%M%S}"
+                self._recorded = 0
+                (config.DATA_DIR / self.recording).mkdir(parents=True, exist_ok=True)
+            elif not msg["record"]:
+                self.recording = None
         names = {f.name: f.type for f in fields(TrackerConfig)}
         for k, v in (msg.get("tracker") or {}).items():
             if k in names:
@@ -51,11 +76,18 @@ class ScanSession:
         if frame is None:
             return {"type": "error", "message": "could not decode frame"}
         h, w = frame.shape[:2]
+        self._frame_no += 1
+        if self.recording and self._frame_no % RECORD_EVERY == 0:
+            self._recorded += 1
+            (config.DATA_DIR / self.recording / f"{self._recorded:05d}.jpg").write_bytes(jpeg)
+            if self._recorded == 1:
+                import json
+                (config.DATA_DIR / self.recording / "settings.json").write_text(json.dumps(self.settings(), indent=1))
 
         if self.debug:
-            det, dbg = detect_card(frame, return_debug=True)
+            det, dbg = detect_card(frame, target=self.target, return_debug=True)
         else:
-            det, dbg = detect_card(frame), None
+            det, dbg = detect_card(frame, target=self.target), None
         up = self.tracker.update(frame, det)
 
         msg: dict = {
@@ -68,6 +100,8 @@ class ScanSession:
             "change": None if up.change is None else round(up.change, 3),
             "detection": None,
             "lock": None,
+            "target_box": [round(v, 1) for v in self.target.box(w, h)] if self.target else None,
+            "recorded": self._recorded if self.recording else None,
         }
         if det is not None:
             msg["detection"] = {
@@ -77,6 +111,7 @@ class ScanSession:
                 "area_frac": round(det.area_frac, 3),
                 "aspect": round(det.aspect, 3),
                 "fill": round(det.fill, 3),
+                "coverage": round(det.coverage, 3),
             }
         if up.lock:
             saved = self._save(up.lock.warp, up.lock.seq) if self.save_captures else None
@@ -89,6 +124,7 @@ class ScanSession:
         if dbg is not None:
             msg["debug"] = {
                 "candidates": dbg["candidates"],
+                "search_rect": dbg["search_rect"],
                 "edges": data_url(dbg["edges"], 70),
                 "warp": data_url(warp_card(frame, det.corners, (315, 440)), 80) if det is not None else None,
             }
