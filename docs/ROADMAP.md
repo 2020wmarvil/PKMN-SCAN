@@ -2,7 +2,8 @@
 
 Hardware: RTX 3080 (12 GB), i9-12900KS, 64 GB RAM, Logitech C920 webcam (1080p, autofocus).
 
-## Phase 1: Card data and local cache
+## Phase 1: Card data and local cache (done)
+Code in `server/scanner/` (`tcgdex.py`, `db.py`, `pricing.py`, `sync.py`, `api.py`). Usage in the README.
 - Python project (FastAPI server) and SQLite cache.
 - Sync script: pull every modern English set and card from TCGdex with retry/backoff, store metadata + prices, download card images (low res for the index).
 - Price refresh on demand (cached, refreshed daily).
