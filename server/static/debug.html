@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PKMN//SCAN · vision debug</title>
+<style>
+  :root { --bg:#0b0c0a; --panel:#121410; --line:#262a22; --ink:#e4e6da; --mute:#858a78; --amber:#ffb000; --up:#7bd88f; --down:#ff6b5b; --mono:"Cascadia Mono", Consolas, ui-monospace, monospace; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 var(--mono); display:grid; grid-template-rows:48px 1fr 150px; overflow:hidden; }
+  * { scrollbar-width:thin; scrollbar-color:#3a3f33 transparent; }
+  header { display:flex; align-items:center; gap:18px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header b { color:var(--amber); letter-spacing:.1em; }
+  .pill { padding:2px 9px; border:1px solid var(--line); }
+  .pill.ok { color:var(--up); border-color:var(--up); } .pill.bad { color:var(--down); border-color:var(--down); }
+  .lbl { color:var(--mute); font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; }
+  header .stat { display:flex; gap:6px; align-items:baseline; }
+  main { display:grid; grid-template-columns:1fr 600px; min-height:0; }
+  .stage { position:relative; background:#000; min-height:0; }
+  video, #overlay { position:absolute; inset:0; width:100%; height:100%; }
+  video { object-fit:contain; }
+  .stage.mirror video, .stage.mirror #overlay { transform:scaleX(-1); }
+  .rec { color:var(--down); border-color:var(--down) !important; }
+  .side { border-left:1px solid var(--line); background:var(--panel); display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:min-content; gap:0; overflow:auto; }
+  .panel { padding:10px 12px; border-bottom:1px solid var(--line); border-right:1px solid var(--line); }
+  .panel.wide { grid-column:1 / -1; }
+  .panel img { width:100%; display:block; background:#1a1c17; min-height:60px; margin-top:6px; }
+  .panel .warp { aspect-ratio:63/88; object-fit:contain; }
+  table { width:100%; border-collapse:collapse; margin-top:4px; }
+  td { padding:2px 0; } td:last-child { text-align:right; }
+  .state-searching { color:var(--mute); } .state-tracking { color:var(--amber); } .state-locked { color:var(--up); }
+  .ctl { display:grid; grid-template-columns:130px 1fr 54px; align-items:center; gap:6px 10px; margin-top:6px; }
+  .ctl input[type=range] { width:100%; accent-color:var(--amber); }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  select, button { font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line); padding:3px 8px; }
+  button:hover { border-color:var(--amber); color:var(--amber); cursor:pointer; }
+  label { cursor:pointer; }
+  footer { border-top:1px solid var(--line); background:var(--panel); padding:8px 12px; display:flex; gap:10px; overflow-x:auto; align-items:flex-start; }
+  footer .empty { color:var(--mute); align-self:center; }
+  .cap { flex:none; width:86px; text-align:center; font-size:10.5px; }
+  .cap img { width:86px; aspect-ratio:63/88; display:block; border:1px solid var(--line); }
+  .cap.new img { border-color:var(--up); }
+  .flash { position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 6px var(--up); opacity:0; transition:opacity .6s; }
+  .flash.on { opacity:1; transition:none; }
+  .hint { color:var(--mute); font-size:11.5px; }
+</style>
+</head>
+<body>
+<header>
+  <b>PKMN//SCAN</b><span class="lbl">vision debug</span>
+  <span class="pill" id="conn">connecting</span>
+  <span class="stat"><span class="lbl">fps</span><span id="fps">-</span></span>
+  <span class="stat"><span class="lbl">round trip</span><span id="rtt">-</span></span>
+  <span class="stat"><span class="lbl">server</span><span id="proc">-</span></span>
+  <span class="stat"><span class="lbl">frame</span><span id="fsize">-</span></span>
+  <span class="stat" style="margin-left:auto"><span class="lbl">state</span><b id="state" class="state-searching">-</b></span>
+</header>
+<main>
+  <section class="stage mirror" id="stage">
+    <video id="video" muted playsinline></video>
+    <canvas id="overlay"></canvas>
+    <div class="flash" id="flash"></div>
+  </section>
+  <aside class="side">
+    <div class="panel"><span class="lbl">Flattened (live)</span><img id="warp" class="warp" alt=""></div>
+    <div class="panel"><span class="lbl">Last capture</span> <span id="capinfo" class="hint"></span><img id="capture" class="warp" alt=""></div>
+    <div class="panel wide"><span class="lbl">What the detector sees (SAM: chosen mask, classic: edges)</span><img id="edges" alt=""></div>
+    <div class="panel">
+      <span class="lbl">Detection</span>
+      <table>
+        <tr><td>method</td><td id="d-method">-</td></tr>
+        <tr><td>refined</td><td id="d-refined">-</td></tr>
+        <tr><td>area of frame</td><td id="d-area">-</td></tr>
+        <tr><td>aspect (0.716)</td><td id="d-aspect">-</td></tr>
+        <tr><td>fill</td><td id="d-fill">-</td></tr>
+        <tr><td>edge coverage</td><td id="d-cover">-</td></tr>
+        <tr><td>candidates</td><td id="d-cands">-</td></tr>
+      </table>
+    </div>
+    <div class="panel">
+      <span class="lbl">Tracker</span>
+      <table>
+        <tr><td>steady</td><td id="t-steady">-</td></tr>
+        <tr><td>sharpness</td><td id="t-sharp">-</td></tr>
+        <tr><td>change vs locked</td><td id="t-change">-</td></tr>
+        <tr><td>captures</td><td id="t-seq">0</td></tr>
+      </table>
+    </div>
+    <div class="panel wide">
+      <span class="lbl">Target box</span>
+      <div class="ctl">
+        <span>size</span><input type="range" id="t-height" min="0.3" max="0.98" step="0.01" value="0.65"><span id="tv-height">0.65</span>
+        <span>left / right</span><input type="range" id="t-cx" min="0.15" max="0.85" step="0.01" value="0.5"><span id="tv-cx">0.5</span>
+        <span>up / down</span><input type="range" id="t-cy" min="0.3" max="0.7" step="0.01" value="0.5"><span id="tv-cy">0.5</span>
+      </div>
+      <div class="row">
+        <span class="lbl">detector</span>
+        <select id="detector"><option value="sam">SAM (AI)</option><option value="classic">classic edges</option></select>
+        <label><input type="checkbox" id="use-target" checked> only search the target box</label>
+        <label><input type="checkbox" id="mirror" checked> mirror preview</label>
+        <button id="record">● record frames</button><span id="rec-info" class="hint"></span>
+      </div>
+      <div class="row" id="cam-ctl"></div>
+    </div>
+    <div class="panel wide">
+      <span class="lbl">Tracker settings (live)</span>
+      <div class="ctl" id="sliders"></div>
+      <div class="row">
+        <label><input type="checkbox" id="debug" checked> debug images</label>
+        <label><input type="checkbox" id="save" checked> save captures to data/captures</label>
+        <button id="reset">reset tracker</button>
+      </div>
+      <div class="row">
+        <span class="lbl">camera</span>
+        <select id="res"><option value="1280x720">1280x720</option><option value="1920x1080" selected>1920x1080</option></select>
+        <span class="lbl">jpeg</span>
+        <select id="quality"><option>0.7</option><option selected>0.85</option><option>0.95</option></select>
+      </div>
+      <p class="hint">The first frame with SAM takes a few seconds while the model loads. Hold a card inside the target box. Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
+    </div>
+  </aside>
+</main>
+<footer id="caps"><span class="empty">Captured cards will appear here.</span></footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+const grab = document.createElement("canvas"), gctx = grab.getContext("2d");
+let ws, busy = false, sentAt = 0, last = null, frames = [], settings = null;
+
+const SLIDERS = [
+  ["min_sharpness", "min sharpness", 0, 300, 1],
+  ["steady_frames", "steady frames", 1, 20, 1],
+  ["steady_move", "steady move", 0.002, 0.05, 0.001],
+  ["change_threshold", "change threshold", 0.1, 1.2, 0.01],
+  ["lost_frames", "lost frames", 1, 20, 1],
+];
+
+function buildSliders(cfg) {
+  $("sliders").innerHTML = SLIDERS.map(([k, label, min, max, step]) =>
+    `<span>${label}</span><input type="range" id="s-${k}" min="${min}" max="${max}" step="${step}" value="${cfg[k]}"><span id="v-${k}">${cfg[k]}</span>`).join("");
+  for (const [k] of SLIDERS) {
+    $("s-" + k).oninput = (e) => {
+      $("v-" + k).textContent = e.target.value;
+      send({ tracker: { [k]: +e.target.value } });
+    };
+  }
+}
+
+function send(obj) { if (ws?.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+async function startCamera() {
+  const [w, h] = $("res").value.split("x").map(Number);
+  video.srcObject?.getTracks().forEach((t) => t.stop());
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: w }, height: { ideal: h } }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  grab.width = video.videoWidth; grab.height = video.videoHeight;
+  $("fsize").textContent = `${grab.width}x${grab.height}`;
+  buildCameraControls();
+}
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws/scan`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    $("conn").textContent = "connected"; $("conn").className = "pill ok";
+    send({ debug: $("debug").checked, save_captures: $("save").checked, target: targetSettings() });
+    busy = false; pump();
+  };
+  ws.onclose = () => { $("conn").textContent = "disconnected"; $("conn").className = "pill bad"; setTimeout(connect, 1000); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "settings") {
+      settings = m;
+      if (!$("sliders").children.length) buildSliders(m.tracker);
+      $("detector").value = m.detector;
+      $("detector").querySelector('[value="sam"]').disabled = !m.sam_available;
+      $("record").classList.toggle("rec", !!m.recording);
+      $("record").textContent = m.recording ? "■ stop recording" : "● record frames";
+      $("rec-info").textContent = m.recording ? `saving to data/${m.recording}` : "";
+      return;
+    }
+    if (m.type === "error") { console.warn(m.message); }
+    if (m.type === "frame") onFrame(m);
+    busy = false;
+    requestAnimationFrame(pump);
+  };
+}
+
+function pump() {
+  if (busy || ws?.readyState !== 1 || !video.videoWidth) return;
+  busy = true;
+  gctx.drawImage(video, 0, 0, grab.width, grab.height);
+  grab.toBlob((b) => { sentAt = performance.now(); b.arrayBuffer().then((buf) => ws.send(buf)); }, "image/jpeg", +$("quality").value);
+}
+
+function onFrame(m) {
+  last = m;
+  const now = performance.now();
+  frames.push(now); while (frames[0] < now - 1000) frames.shift();
+  $("fps").textContent = frames.length;
+  $("rtt").textContent = Math.round(now - sentAt) + "ms";
+  $("proc").textContent = m.proc_ms + "ms";
+  $("state").textContent = m.state; $("state").className = "state-" + m.state;
+  const d = m.detection;
+  $("d-method").textContent = d ? d.method : (m.detector ?? "-");
+  $("d-refined").textContent = d ? (d.refined ? "yes" : "no") : "-";
+  $("d-area").textContent = d ? (d.area_frac * 100).toFixed(1) + "%" : "-";
+  $("d-aspect").textContent = d ? d.aspect.toFixed(3) : "-";
+  $("d-fill").textContent = d ? d.fill.toFixed(3) : "-";
+  $("d-cover").textContent = d ? Math.round(d.coverage * 100) + "%" : "-";
+  if (m.recorded != null) $("rec-info").textContent = `${m.recorded} frames saved to data/${settings?.recording ?? "frames"}`;
+  $("d-cands").textContent = m.debug ? m.debug.candidates : "-";
+  $("t-steady").textContent = Math.round(m.steady * 100) + "%";
+  $("t-sharp").textContent = m.sharpness ?? "-";
+  $("t-change").textContent = m.change ?? "-";
+  $("t-seq").textContent = m.seq;
+  if (m.debug) {
+    $("edges").src = m.debug.edges;
+    if (m.debug.warp) $("warp").src = m.debug.warp;
+  }
+  if (m.lock) onLock(m.lock);
+  drawOverlay(m);
+}
+
+function onLock(l) {
+  $("capture").src = l.image;
+  $("capinfo").textContent = `#${l.seq} · sharpness ${l.sharpness}`;
+  const caps = $("caps");
+  caps.querySelector(".empty")?.remove();
+  caps.querySelectorAll(".cap.new").forEach((c) => c.classList.remove("new"));
+  const el = document.createElement("div");
+  el.className = "cap new";
+  el.innerHTML = `<a href="${l.image}" target="_blank"><img src="${l.image}" alt=""></a>#${l.seq} · ${l.sharpness}${l.saved_as ? "<br>saved" : ""}`;
+  caps.prepend(el);
+  const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on")));
+}
+
+function drawOverlay(m) {
+  const r = overlay.getBoundingClientRect();
+  overlay.width = r.width * devicePixelRatio; overlay.height = r.height * devicePixelRatio;
+  octx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  octx.clearRect(0, 0, r.width, r.height);
+  const [fw, fh] = m.frame_size;
+  const s = Math.min(r.width / fw, r.height / fh), ox = (r.width - fw * s) / 2, oy = (r.height - fh * s) / 2;
+  if (m.debug?.search_rect && m.target_box) {  // faint: the area actually searched
+    const [a, b, c, d] = m.debug.search_rect;
+    octx.strokeStyle = "rgba(255,255,255,.18)"; octx.lineWidth = 1; octx.setLineDash([4, 4]);
+    octx.strokeRect(ox + a * s, oy + b * s, (c - a) * s, (d - b) * s); octx.setLineDash([]);
+  }
+  if (m.target_box) {  // corner brackets of the target box
+    const [a, b, c, d] = m.target_box.map((v, i) => (i % 2 ? oy + v * s : ox + v * s));
+    const L = Math.min(c - a, d - b) * 0.16;
+    octx.strokeStyle = m.detection ? "rgba(255,176,0,.5)" : "rgba(255,255,255,.75)"; octx.lineWidth = 3;
+    octx.beginPath();
+    for (const [x, y, dx, dy] of [[a, b, 1, 1], [c, b, -1, 1], [a, d, 1, -1], [c, d, -1, -1]]) {
+      octx.moveTo(x + dx * L, y); octx.lineTo(x, y); octx.lineTo(x, y + dy * L);
+    }
+    octx.stroke();
+  }
+  if (!m.detection) return;
+  const pts = m.detection.corners.map(([x, y]) => [ox + x * s, oy + y * s]);
+  const color = m.state === "locked" ? "#7bd88f" : "#ffb000";
+  octx.lineWidth = 3; octx.strokeStyle = color;
+  octx.beginPath(); pts.forEach(([x, y], i) => (i ? octx.lineTo(x, y) : octx.moveTo(x, y))); octx.closePath(); octx.stroke();
+  octx.fillStyle = color;
+  pts.forEach(([x, y], i) => { octx.beginPath(); octx.arc(x, y, 5, 0, Math.PI * 2); octx.fill(); });
+  if (m.state !== "locked") {  // steady progress along the top edge
+    const [a, b] = pts;
+    octx.lineWidth = 6; octx.strokeStyle = "#7bd88f";
+    octx.beginPath(); octx.moveTo(a[0], a[1]); octx.lineTo(a[0] + (b[0] - a[0]) * m.steady, a[1] + (b[1] - a[1]) * m.steady); octx.stroke();
+  }
+}
+
+function targetSettings() {
+  if (!$("use-target").checked) return null;
+  return { cx: +$("t-cx").value, cy: +$("t-cy").value, height: +$("t-height").value };
+}
+for (const k of ["height", "cx", "cy"]) {
+  $("t-" + k).oninput = (e) => { $("tv-" + k).textContent = e.target.value; send({ target: targetSettings() }); };
+}
+$("use-target").onchange = () => send({ target: targetSettings() });
+$("mirror").onchange = (e) => $("stage").classList.toggle("mirror", e.target.checked);
+$("record").onclick = () => send({ record: !settings?.recording });
+$("detector").onchange = (e) => send({ detector: e.target.value });
+
+// Focus / zoom controls, when the browser exposes them for this camera.
+function buildCameraControls() {
+  const track = video.srcObject?.getVideoTracks()[0];
+  const caps = track?.getCapabilities?.() ?? {};
+  const cur = track?.getSettings?.() ?? {};
+  const el = $("cam-ctl");
+  el.innerHTML = "";
+  const parts = [];
+  if (caps.focusMode?.includes("manual") && caps.focusDistance) {
+    parts.push(`<label><input type="checkbox" id="mf"> manual focus</label>
+      <input type="range" id="fd" min="${caps.focusDistance.min}" max="${caps.focusDistance.max}" step="${caps.focusDistance.step || 1}" value="${cur.focusDistance ?? caps.focusDistance.min}" disabled style="width:160px">
+      <span id="fdv" class="hint">${cur.focusDistance ?? ""}</span>`);
+  }
+  if (caps.zoom) {
+    parts.push(`<span class="lbl">zoom</span><input type="range" id="zm" min="${caps.zoom.min}" max="${caps.zoom.max}" step="${caps.zoom.step || 1}" value="${cur.zoom ?? caps.zoom.min}" style="width:120px">`);
+  }
+  if (!parts.length) { el.innerHTML = '<span class="hint">This browser doesn\'t expose focus or zoom for this camera.</span>'; return; }
+  el.innerHTML = parts.join("");
+  const apply = (c) => track.applyConstraints({ advanced: [c] }).catch((e) => console.warn("camera constraint failed", e));
+  if ($("mf")) {
+    $("mf").onchange = (e) => {
+      $("fd").disabled = !e.target.checked;
+      apply(e.target.checked ? { focusMode: "manual", focusDistance: +$("fd").value } : { focusMode: "continuous" });
+    };
+    $("fd").oninput = (e) => { $("fdv").textContent = e.target.value; apply({ focusMode: "manual", focusDistance: +e.target.value }); };
+  }
+  if ($("zm")) $("zm").oninput = (e) => apply({ zoom: +e.target.value });
+}
+
+$("debug").onchange = (e) => send({ debug: e.target.checked });
+$("save").onchange = (e) => send({ save_captures: e.target.checked });
+$("reset").onclick = () => send({ reset: true });
+$("res").onchange = () => startCamera();
+window.onresize = () => last && drawOverlay(last);
+
+startCamera().then(connect).catch((e) => { $("conn").textContent = "camera error: " + e.message; $("conn").className = "pill bad"; });
+</script>
+</body>
+</html>
