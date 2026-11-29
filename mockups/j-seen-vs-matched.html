@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup J: Seen vs matched</title>
+<link rel="stylesheet" href="e-base.css">
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<style>
+  body { display:grid; grid-template-rows:62px 1fr; grid-template-columns:1fr 430px; }
+  header { grid-column:1 / -1; }
+  .main { display:grid; grid-template-rows:1fr auto; min-height:0; transition:background 1s; background:radial-gradient(ellipse at 50% 40%, #1b1d17, var(--bg) 70%); }
+  .main.hit { background:radial-gradient(ellipse at 50% 40%, #3a2a08, var(--bg) 70%); }
+  .pair { display:flex; justify-content:center; align-items:stretch; gap:26px; padding:20px 24px 8px; min-height:0; perspective:1200px; }
+  .pane { display:flex; flex-direction:column; gap:8px; min-height:0; height:100%; }
+  .pane .lbl { display:flex; justify-content:space-between; }
+  .cam { position:relative; flex:none; height:calc(100% - 26px); aspect-ratio:63/88; background:#151712; border:1px solid var(--line); overflow:hidden; }
+  .cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .cam .cam-guide { height:92%; }
+  .match-pane .slotbox { flex:none; height:calc(100% - 26px); aspect-ratio:63/88; display:flex; align-items:center; justify-content:center; border:1px dashed var(--line); }
+  .match-pane .slotbox.has { border:0; }
+  .match-pane .card { height:100%; }
+  .arrow { align-self:center; font:24px var(--mono); color:var(--mute); }
+  .info { border-top:1px solid var(--line); background:var(--panel); padding:14px 24px; display:grid; grid-template-columns:auto 1fr; gap:28px; align-items:center; min-height:170px; }
+  .info .head .n { font:800 28px var(--sans); line-height:1.1; margin:2px 0; }
+  .info .head .val { font:700 50px var(--mono); color:var(--amber); letter-spacing:-2px; line-height:1; margin-top:8px; display:inline-block; }
+  .main.hit .info .head .val { color:var(--gold); text-shadow:0 0 24px rgba(255,207,74,.45); }
+  .info .rest .vs { margin-top:0; }
+  .info .rest .facts { grid-template-columns:auto 1fr auto 1fr auto 1fr; }
+  .info .waiting { grid-column:1 / -1; }
+
+  /* Positions panel */
+  .pos { border-left:1px solid var(--line); background:var(--panel); display:grid; grid-template-rows:auto 1fr auto; min-height:0; }
+  .pos-h { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:baseline; }
+  .list { overflow-y:auto; min-height:0; }
+  .row { display:grid; grid-template-columns:22px 50px 1fr auto; gap:12px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line2); cursor:pointer; }
+  .row:hover { background:var(--panel2); }
+  .row.sel { background:#221d0b; box-shadow:inset 3px 0 0 var(--amber); }
+  .row.new { animation:flash 1.4s ease-out; }
+  @keyframes flash { from { background:#4a3a08; } }
+  .row .ix { font:11px var(--mono); color:var(--mute); }
+  .row img { width:50px; border-radius:3px; display:block; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  .row .nm { font:600 14.5px var(--sans); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .sub { display:flex; gap:6px; align-items:center; margin-top:3px; font:11.5px var(--mono); color:var(--mute); white-space:nowrap; }
+  .row .rt { text-align:right; }
+  .row .p { font:700 16px var(--mono); }
+  .row.hit .p { color:var(--gold); }
+  .row .p.na { font-weight:400; font-size:12.5px; color:var(--mute); }
+  .row .tr { font:11.5px var(--mono); margin-top:3px; }
+  .pos-f { border-top:1px solid var(--line); padding:12px 16px; }
+  .pos-f .tot { display:flex; justify-content:space-between; align-items:baseline; }
+  .pos-f .tot b { font:700 26px var(--mono); color:var(--amber); }
+  .empty { padding:30px 16px; text-align:center; color:var(--mute); font:12.5px var(--mono); }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="main" id="main">
+  <div class="pair">
+    <div class="pane"><div class="lbl"><span>Camera</span><span id="cam-mini"></span></div><div class="cam" id="cam"></div></div>
+    <div class="arrow">→</div>
+    <div class="pane match-pane"><div class="lbl"><span>Best match</span><span id="match-mini"></span></div><div class="slotbox" id="matchbox"></div></div>
+  </div>
+  <div class="info" id="info"></div>
+</section>
+<aside class="pos">
+  <div class="pos-h"><span class="lbl">Positions</span><span class="lbl" id="pos-count"></span></div>
+  <div class="list" id="list"></div>
+  <div class="pos-f" id="pos-f"></div>
+</aside>
+<script>
+  $("cam").innerHTML = camHTML();
+
+  function renderMain(animate) {
+    const it = UI.selected;
+    $("main").classList.toggle("hit", !!it && (usd(it.card, it.variant) || 0) >= 10);
+    $("cam-mini").textContent = it ? "locked" : "live";
+    if (!it) {
+      $("matchbox").className = "slotbox"; $("matchbox").innerHTML = '<span class="lbl">waiting</span>';
+      $("match-mini").textContent = "";
+      $("info").innerHTML = '<div class="waiting"><b>Open a pack</b>Hold each card up to the camera, one at a time.</div>';
+      return;
+    }
+    const c = it.card, v = it.variant, t = trendFor(c, v), vs = variantsOf(c);
+    $("match-mini").innerHTML = `<span data-tip="${esc(TIPS.match)}" style="color:${it.conf < 0.9 ? "var(--down)" : "var(--up)"}">${(it.conf * 100).toFixed(1)}% match</span>`;
+    if (animate || !$("matchbox").querySelector("img")) { $("matchbox").className = "slotbox has"; $("matchbox").innerHTML = `<img class="card" src="${cardImg(c)}" alt="">`; }
+    const facts = metaFacts(c).filter(([k]) => !["Set", "Number", "Rarity", "Released"].includes(k));
+    $("info").innerHTML = `
+      <div class="head">
+        <div class="lbl amber">${c.rarity} · ${setInfo().name} · ${cardNumber(c)}</div>
+        <div class="n">${c.name}</div>
+        <div class="val" data-tip="${esc(priceTip(c, v))}">${fmtUSD(usd(c, v))}</div>
+      </div>
+      <div class="rest">
+        ${vs.length > 1 ? `<div class="vs">${vs.map((x) => `<span class="${x === v ? "on" : ""}" data-v="${x}" data-tip="${esc(priceTip(c, x))}">${VARIANT_LABEL[x]} ${fmtUSD(usd(c, x), { dash: "?" })}${x === v ? '<span class="det">DETECTED</span>' : ""}</span>`).join("")}</div>` : `<div class="lbl" style="margin-bottom:10px">TCGplayer market${v ? " · " + VARIANT_LABEL[v] : ""}</div>`}
+        ${t ? `<div class="trend" data-tip="${esc(trendTip(c, v))}"><span class="${t.pct >= 0 ? "up" : "down"}">${sparkline(t.pts, { w: 110, h: 26 })}</span><span class="${t.pct >= 0 ? "up" : "down"}">${fmtPct(t.pct)}</span><span class="dim">30d</span></div>` : ""}
+        <dl class="facts">${facts.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("")}</dl>
+      </div>`;
+    bindSide($("info"), it);
+  }
+
+  function renderPositions(animate) {
+    const s = UI.session, st = packStats(s);
+    $("pos-count").textContent = `${st.n}/10 cards`;
+    $("list").innerHTML = s.items.length ? [...s.items].map((it, i) => ({ it, i })).reverse().map(({ it, i }) => {
+      const c = it.card, v = it.variant, p = usd(c, v), t = trendFor(c, v);
+      return `<div class="row ${it === UI.selected ? "sel" : ""} ${p >= 10 ? "hit" : ""} ${animate && it === UI.lastAdded ? "new" : ""}" data-i="${i}">
+        <span class="ix">${String(i + 1).padStart(2, "0")}</span>
+        <img src="${cardImg(c, "low")}" alt="" data-preview="${cardImg(c)}">
+        <div style="min-width:0"><div class="nm">${c.name}</div><div class="sub">${cardNumber(c)} ${v && v !== "normal" ? variantBadge(v) : ""}${it.conf < 0.9 ? `<span class="down" data-tip="${esc(TIPS.match)}">${(it.conf * 100).toFixed(0)}% match</span>` : ""}</div></div>
+        <div class="rt"><div class="p ${p == null ? "na" : ""}" data-tip="${esc(priceTip(c, v))}">${fmtUSD(p, { dash: "no price" })}</div>
+          <div class="tr ${t ? (t.pct >= 0 ? "up" : "down") : "dim"}" data-tip="${esc(trendTip(c, v))}">${t ? fmtPct(t.pct) + " 30d" : "·"}</div></div>
+      </div>`;
+    }).join("") : '<div class="empty">Cards you scan will appear here,<br>newest on top.</div>';
+    $("list").querySelectorAll(".row").forEach((el) => el.onclick = () => UI.select(s.items[+el.dataset.i]));
+    if (animate) $("list").scrollTop = 0;
+    $("pos-f").innerHTML = `<div class="tot" data-tip="${esc(TIPS.total)}"><span class="lbl">Pack value</span><b>${fmtUSD(st.total, { dash: "$0.00" })}</b></div>
+      ${st.n ? `<div style="margin-top:8px">${rarityStack(s)}</div>` : ""}`;
+  }
+
+  bootE({ label: "Mockup J", render: (animate) => { renderMain(animate); renderPositions(animate); } });
+</script>
+</body>
+</html>

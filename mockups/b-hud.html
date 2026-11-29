@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup B: HUD</title>
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<style>
+  :root { --cyan:#38e1ff; --mag:#ff4fd8; --gold:#ffd35a; --up:#4dff9a; --down:#ff5a6e; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; overflow:hidden; background:radial-gradient(ellipse at 30% 40%, #1d2440, #07080f 70%); color:#e8ecff; font:14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; display:none; filter:saturate(.9) brightness(.8); }
+  video.live { display:block; }
+  .scan-zone { position:fixed; left:30%; top:50%; transform:translate(-50%,-50%); height:76vh; aspect-ratio:63/88; }
+  .corner { position:absolute; width:46px; height:46px; border:3px solid var(--cyan); filter:drop-shadow(0 0 6px var(--cyan)); transition:all .3s; }
+  .corner.tl { top:0; left:0; border-right:0; border-bottom:0; border-radius:14px 0 0 0; }
+  .corner.tr { top:0; right:0; border-left:0; border-bottom:0; border-radius:0 14px 0 0; }
+  .corner.bl { bottom:0; left:0; border-right:0; border-top:0; border-radius:0 0 0 14px; }
+  .corner.br { bottom:0; right:0; border-left:0; border-top:0; border-radius:0 0 14px 0; }
+  .scan-zone.locked .corner { border-color:var(--up); filter:drop-shadow(0 0 8px var(--up)); }
+  .scanline { position:absolute; left:6%; right:6%; height:2px; background:linear-gradient(90deg,transparent,var(--cyan),transparent); animation:sweep 2.2s ease-in-out infinite; }
+  .scan-zone.locked .scanline { display:none; }
+  @keyframes sweep { 0%,100% { top:6%; } 50% { top:94%; } }
+  .zone-label { position:absolute; bottom:-34px; left:0; right:0; text-align:center; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--cyan); }
+  .scan-zone.locked .zone-label { color:var(--up); }
+
+  .info { position:fixed; left:calc(30% + 38vh * 63/88 + 40px); top:50%; transform:translateY(-50%); width:min(440px, 38vw); padding:22px 24px; background:rgba(10,14,30,.72); backdrop-filter:blur(14px); border:1px solid rgba(56,225,255,.35); border-radius:16px; box-shadow:0 0 40px rgba(56,225,255,.12); opacity:0; transition:opacity .3s, transform .3s; }
+  .info.show { opacity:1; }
+  .info::before { content:""; position:absolute; left:-40px; top:50%; width:40px; height:1px; background:var(--cyan); }
+  .k { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:#8d97c4; }
+  .nm { font-size:28px; font-weight:750; margin:2px 0; }
+  .meta-line { color:#aab3dd; font-size:13px; }
+  .val { font-size:54px; font-weight:800; color:var(--gold); text-shadow:0 0 18px rgba(255,211,90,.35); letter-spacing:-1px; margin-top:12px; line-height:1; }
+  .val-sub { font-size:12px; color:#8d97c4; margin-top:4px; }
+  .conf { display:flex; align-items:center; gap:10px; margin-top:14px; }
+  .bar { flex:1; height:6px; background:rgba(255,255,255,.1); border-radius:3px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--cyan),var(--up)); }
+  .bar.lo i { background:linear-gradient(90deg,var(--down),var(--gold)); }
+  .variants { display:flex; gap:6px; margin-top:16px; }
+  .vbtn { flex:1; text-align:center; padding:7px 4px; border:1px solid rgba(255,255,255,.18); border-radius:8px; cursor:pointer; font-size:12px; background:rgba(255,255,255,.04); }
+  .vbtn b { display:block; font-size:14px; }
+  .vbtn.on { border-color:var(--mag); background:rgba(255,79,216,.15); box-shadow:0 0 12px rgba(255,79,216,.3); }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px; }
+  .trend-pct { font-size:20px; font-weight:750; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .facts { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:12.5px; margin-top:14px; border-top:1px solid rgba(255,255,255,.1); padding-top:12px; }
+  .facts dt { color:#8d97c4; } .facts dd { margin:0; }
+  .atk { margin-top:8px; font-size:12.5px; } .atk-h { display:flex; align-items:center; gap:6px; } .atk-d { margin-left:auto; font-weight:700; color:var(--gold); } .atk-t { color:#aab3dd; font-size:12px; }
+  .atk-ability { background:var(--mag); color:#000; font-size:10px; padding:0 5px; border-radius:3px; font-weight:800; }
+
+  .total { position:fixed; top:22px; right:28px; text-align:right; }
+  .total .v { font-size:44px; font-weight:800; color:var(--gold); text-shadow:0 0 18px rgba(255,211,90,.35); line-height:1; }
+  .total .pop { animation:pop .5s; }
+  @keyframes pop { 0% { transform:scale(1.18); } 100% { transform:scale(1); } }
+  .ticker { position:fixed; right:28px; top:110px; bottom:80px; width:270px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+  .tk { display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:6px 10px; background:rgba(10,14,30,.6); border:1px solid rgba(255,255,255,.08); border-radius:10px; cursor:pointer; animation:slide .35s; }
+  .tk.sel { border-color:var(--cyan); }
+  .tk img { width:34px; border-radius:3px; }
+  .tk .n { font-size:12.5px; font-weight:600; } .tk .r { font-size:10.5px; color:#8d97c4; }
+  .tk .p { font-weight:700; font-size:13px; }
+  .tk.hit { border-color:var(--gold); box-shadow:0 0 14px rgba(255,211,90,.25); }
+  @keyframes slide { from { opacity:0; transform:translateX(20px); } }
+  .bar-bottom { position:fixed; left:28px; bottom:22px; display:flex; gap:10px; align-items:center; font-size:12px; color:#8d97c4; }
+  button { font:inherit; color:#e8ecff; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.2); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button.primary { border-color:var(--cyan); color:var(--cyan); }
+</style>
+</head>
+<body>
+<video id="video" muted playsinline></video>
+<div class="scan-zone" id="zone">
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+  <div class="scanline"></div>
+  <div class="zone-label" id="zlabel">Scanning</div>
+</div>
+<div class="info" id="info"></div>
+<div class="total"><div class="k">Pack value · <span id="count">0</span> cards</div><div class="v" id="total">$0.00</div></div>
+<div class="ticker" id="ticker"></div>
+<div class="bar-bottom">
+  <button class="primary" id="scan">Simulate scan</button><button id="reset">New pack</button>
+  <span>Mockup B: HUD. Space = simulate scan. Click pulls on the right to inspect.</span>
+</div>
+<script>
+  let selected = null;
+  const $ = (id) => document.getElementById(id);
+  const session = createSession((s, added) => {
+    if (added) { selected = added; $("total").classList.remove("pop"); void $("total").offsetWidth; $("total").classList.add("pop"); }
+    render();
+  });
+
+  function render() {
+    $("total").textContent = fmtUSD(session.total(), { dash: "$0.00" });
+    $("count").textContent = session.items.length;
+    $("ticker").innerHTML = [...session.items].reverse().map((it) => {
+      const p = usd(it.card, it.variant), i = session.items.indexOf(it);
+      return `<div class="tk ${it === selected ? "sel" : ""} ${p >= 10 ? "hit" : ""}" data-i="${i}">
+        <img src="${cardImg(it.card, "low")}" alt="">
+        <div><div class="n">${it.card.name}</div><div class="r">${it.card.rarity}${it.variant === "reverse-holofoil" ? " · Rev Holo" : ""}</div></div>
+        <div class="p">${fmtUSD(p, { dash: "?" })}</div></div>`;
+    }).join("");
+    $("ticker").querySelectorAll(".tk").forEach((el) => el.onclick = () => { selected = session.items[+el.dataset.i]; render(); });
+    $("zone").classList.toggle("locked", !!selected);
+    $("zlabel").textContent = selected ? "Locked" : "Scanning";
+    renderInfo();
+  }
+
+  function renderInfo() {
+    const it = selected;
+    $("info").classList.toggle("show", !!it);
+    if (!it) return;
+    const c = it.card, v = it.variant, t = trend(c, v), vs = variantsOf(c);
+    const facts = metaFacts(c).filter(([k]) => ["Illustrator", "HP", "Type", "Stage", "Weakness", "Retreat", "Pokédex", "Released"].includes(k));
+    $("info").innerHTML = `
+      <div class="k">${setInfo().name} · ${cardNumber(c)} · ${c.rarity}</div>
+      <div class="nm">${c.name}</div>
+      <div class="val">${fmtUSD(usd(c, v))}</div>
+      <div class="val-sub">TCGplayer market price, ${VARIANT_LABEL[v] || "no variant priced"}</div>
+      <div class="conf"><span class="k">Match</span><div class="bar ${it.conf < 0.9 ? "lo" : ""}"><i style="width:${it.conf * 100}%"></i></div><b>${(it.conf * 100).toFixed(1)}%</b></div>
+      ${vs.length > 1 ? `<div class="variants">${vs.map((x) => `<div class="vbtn ${x === v ? "on" : ""}" data-v="${x}">${VARIANT_LABEL[x] || x}<b>${fmtUSD(usd(c, x), { dash: "?" })}</b></div>`).join("")}</div>` : ""}
+      <div class="row2">
+        <div><div class="k">30d trend · Cardmarket</div>${t ? `<div class="trend-pct ${t.pct >= 0 ? "up" : "down"}">${fmtPct(t.pct)}</div>` : "n/a"}</div>
+        <div class="${t && t.pct >= 0 ? "up" : "down"}">${t ? sparkline(t.pts, { w: 170, h: 46, fill: "rgba(255,255,255,.06)" }) : ""}</div>
+      </div>
+      <dl class="facts">${facts.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("")}</dl>
+      ${attacksHTML(c)}`;
+    $("info").querySelectorAll(".vbtn").forEach((el) => el.onclick = () => session.setVariant(it, el.dataset.v));
+  }
+
+  $("scan").onclick = () => session.next();
+  $("reset").onclick = () => { selected = null; session.reset(); };
+  bindSpace(() => session.next());
+  startWebcam($("video"));
+  render();
+</script>
+</body>
+</html>

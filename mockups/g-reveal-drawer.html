@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup G: Reveal + Ledger Drawer (D-heavy)</title>
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<style>
+  :root { --ink:#fff; --mute:rgba(255,255,255,.6); --gold:#ffcf4a; --up:#6ef0a0; --down:#ff7a7a; --amber:#ffcf4a; --mono:"Cascadia Mono", Consolas, ui-monospace, monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; overflow:hidden; color:var(--ink); font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:linear-gradient(160deg,#3b1f6e,#16123a 55%,#0b1a3a); }
+  body.hit { background:linear-gradient(160deg,#6e4a10,#2a1a3a 55%,#0b1a3a); }
+  .mono, .lbl, table, .side .v, .total .v { font-family:var(--mono); }
+  .lbl { font-size:11px; color:var(--mute); letter-spacing:.1em; text-transform:uppercase; }
+  .up { color:var(--up); } .down { color:var(--down); } .dim { color:var(--mute); } .b { font-weight:700; }
+  .pip { position:fixed; top:18px; left:18px; width:240px; aspect-ratio:16/10; border-radius:12px; overflow:hidden; background:#000; border:2px solid rgba(255,255,255,.2); }
+  .pip video { width:100%; height:100%; object-fit:cover; display:none; } .pip video.live { display:block; }
+  .pip .g { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); height:80%; aspect-ratio:63/88; border:2px dashed rgba(255,255,255,.6); border-radius:6px; }
+  .pip .s { position:absolute; bottom:6px; left:8px; font-size:11px; background:rgba(0,0,0,.6); padding:1px 8px; border-radius:10px; }
+  .total { position:fixed; top:16px; right:24px; text-align:right; }
+  .total .v { font-size:44px; font-weight:700; line-height:1.05; letter-spacing:-2px; }
+  .minis { display:flex; gap:18px; justify-content:flex-end; margin-top:4px; }
+  .minis b { display:block; font:700 15px var(--mono); color:#fff; }
+  .stage { position:fixed; inset:0 0 160px 0; display:flex; align-items:center; justify-content:center; gap:44px; perspective:1200px; }
+  .card { height:min(60vh, 560px); aspect-ratio:63/88; border-radius:4.5%/3.2%; box-shadow:0 20px 60px rgba(0,0,0,.55); animation:flip .7s cubic-bezier(.2,.8,.2,1); }
+  body.hit .card { box-shadow:0 0 80px rgba(255,207,74,.55), 0 20px 60px rgba(0,0,0,.55); }
+  @keyframes flip { from { transform:rotateY(90deg) scale(.85); opacity:0; } to { transform:none; opacity:1; } }
+  .side { width:380px; animation:fade .6s .2s both; }
+  @keyframes fade { from { opacity:0; transform:translateY(12px); } }
+  .side .r { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--gold); }
+  .side .n { font-size:34px; font-weight:800; line-height:1.1; margin:4px 0; }
+  .side .v { font-size:60px; font-weight:700; margin-top:14px; line-height:1; letter-spacing:-3px; }
+  body.hit .side .v { color:var(--gold); text-shadow:0 0 30px rgba(255,207,74,.5); }
+  .pill { display:inline-block; padding:4px 12px; border-radius:20px; background:rgba(255,255,255,.12); margin:12px 6px 0 0; cursor:pointer; font-size:13px; }
+  .pill.on { background:#fff; color:#1a1440; font-weight:700; }
+  .tr { margin-top:14px; display:flex; align-items:center; gap:10px; font:12px var(--mono); color:var(--mute); }
+  .facts { display:grid; grid-template-columns:auto 1fr auto 1fr; gap:3px 12px; font-size:12.5px; margin:14px 0 0; padding-top:10px; border-top:1px solid rgba(255,255,255,.12); }
+  .facts dt { color:var(--mute); } .facts dd { margin:0; }
+  details { margin-top:10px; font-size:12.5px; } summary { cursor:pointer; color:var(--mute); }
+  .atk { margin-top:6px; } .atk-h { display:flex; gap:6px; align-items:center; } .atk-d { margin-left:auto; font-weight:700; } .atk-t { color:var(--mute); }
+  .atk-ability { background:var(--down); color:#000; font-size:10px; padding:0 5px; border-radius:3px; font-weight:800; }
+  .waiting { text-align:center; color:var(--mute); font-size:18px; } .waiting b { display:block; font-size:42px; color:#fff; margin-bottom:8px; }
+  .fan { position:fixed; left:0; right:0; bottom:20px; height:130px; display:flex; justify-content:center; align-items:flex-end; }
+  .fan .f { width:80px; margin:0 -13px; cursor:pointer; transition:transform .2s; position:relative; }
+  .fan .f img { width:100%; border-radius:5px; box-shadow:0 6px 16px rgba(0,0,0,.5); }
+  .fan .f:hover { transform:translateY(-16px) !important; z-index:5; }
+  .fan .f.sel img { outline:3px solid #fff; }
+  .fan .f .p { position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); font:700 11px var(--mono); background:rgba(0,0,0,.75); padding:0 6px; border-radius:8px; white-space:nowrap; }
+  .controls { position:fixed; right:24px; bottom:170px; display:flex; gap:8px; }
+  button { font:inherit; color:#fff; background:rgba(255,255,255,.12); border:0; border-radius:20px; padding:8px 16px; cursor:pointer; }
+  button.primary { background:#fff; color:#1a1440; font-weight:700; }
+  .hint { position:fixed; left:24px; bottom:176px; font-size:12px; color:var(--mute); }
+
+  /* Ledger drawer (C) */
+  .drawer { position:fixed; left:0; right:0; bottom:0; height:58vh; background:rgba(10,8,26,.97); backdrop-filter:blur(10px); border-top:1px solid rgba(255,255,255,.15); transform:translateY(100%); transition:transform .35s cubic-bezier(.2,.8,.2,1); z-index:10; display:grid; grid-template-columns:1fr 320px; }
+  .drawer.open { transform:none; }
+  .drawer .tw { overflow:auto; }
+  table.ledger { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { position:sticky; top:0; background:#0e0b22; color:var(--mute); text-align:left; font-weight:400; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; padding:8px 12px; border-bottom:1px solid rgba(255,255,255,.1); }
+  th.num, td.num { text-align:right; }
+  td { padding:4px 12px; border-bottom:1px solid rgba(255,255,255,.05); white-space:nowrap; }
+  td.th img { height:34px; display:block; }
+  tr { cursor:pointer; } tr:hover td { background:rgba(255,255,255,.04); } tr.sel td { background:rgba(255,207,74,.1); }
+  .rh { color:var(--gold); font-size:10px; border:1px solid var(--gold); padding:0 3px; margin-left:6px; }
+  .share { display:inline-block; height:7px; background:var(--gold); vertical-align:middle; }
+  .dstats { border-left:1px solid rgba(255,255,255,.1); padding:16px; display:flex; flex-direction:column; gap:14px; }
+  .dstats b { display:block; font:700 22px var(--mono); }
+  .stack { display:flex; height:10px; margin:8px 0 6px; border-radius:5px; overflow:hidden; } .stack div { height:100%; }
+  .legend { display:flex; flex-direction:column; gap:3px; font:11px var(--mono); color:var(--mute); }
+  .legend i { display:inline-block; width:9px; height:9px; margin-right:6px; vertical-align:middle; border-radius:2px; }
+  .tab { position:fixed; left:24px; bottom:0; z-index:11; background:rgba(255,255,255,.12); border-radius:10px 10px 0 0; padding:4px 16px; font:11px var(--mono); color:var(--mute); cursor:pointer; }
+  .drawer.open + .tab { bottom:58vh; }
+
+  .summary { position:fixed; inset:0; background:rgba(8,6,24,.94); backdrop-filter:blur(8px); display:none; align-items:center; justify-content:center; z-index:20; }
+  .summary.show { display:flex; animation:fade .4s; }
+  .sbox { width:min(980px, 94vw); text-align:center; }
+  .sbox .tv { font:700 80px var(--mono); color:var(--gold); line-height:1.1; letter-spacing:-3px; }
+  .sgrid { display:grid; grid-template-columns:repeat(10, 1fr); gap:8px; margin:20px 0; }
+  .sgrid div img { width:100%; border-radius:5px; }
+  .sgrid div.best img { box-shadow:0 0 0 3px var(--gold), 0 0 30px rgba(255,207,74,.5); }
+  .sgrid span { display:block; font:11px var(--mono); margin-top:3px; }
+  .srow { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:18px; }
+  .srow > div { background:rgba(255,255,255,.06); border-radius:12px; padding:10px; }
+  .srow b { display:block; font:700 20px var(--mono); }
+  .sbox .stack { max-width:600px; margin:8px auto 6px; }
+  .sbox .legend { flex-direction:row; justify-content:center; gap:16px; }
+</style>
+</head>
+<body>
+<div class="pip"><video id="video" muted playsinline></video><div class="g"></div><div class="s" id="pst">Show the next card</div></div>
+<div class="total">
+  <div class="lbl">This pack · <span id="count">0</span>/10</div><div class="v" id="total">$0.00</div>
+  <div class="minis"><div><span class="lbl">Best</span><b id="k-best">-</b></div><div><span class="lbl">W/o best</span><b id="k-rest">-</b></div></div>
+</div>
+<div class="stage" id="stage"></div>
+<div class="hint">Mockup G. Space = reveal next · Tab = ledger</div>
+<div class="controls"><button id="reset">New pack</button><button id="finish">Finish pack</button><button class="primary" id="scan">Reveal next</button></div>
+<div class="fan" id="fan"></div>
+<div class="drawer" id="drawer"><div class="tw" id="table"></div><div class="dstats" id="dstats"></div></div>
+<div class="tab" id="tab">▲ LEDGER (TAB)</div>
+<div class="summary" id="summary"></div>
+<script>
+  let selected = null;
+  const $ = (id) => document.getElementById(id);
+  const session = createSession((s, added) => { if (added) selected = added; render(!!added); if (s.done() && added) setTimeout(showSummary, 1800); });
+
+  function render(animate) {
+    const st = packStats(session);
+    $("total").textContent = fmtUSD(st.total, { dash: "$0.00" });
+    $("count").textContent = st.n;
+    $("k-best").textContent = st.best ? fmtUSD(st.bestV, { dash: "-" }) : "-";
+    $("k-rest").textContent = st.best ? fmtUSD(st.rest) : "-";
+    const n = st.n;
+    $("fan").innerHTML = session.items.map((it, i) => {
+      const rot = (i - (n - 1) / 2) * 4, lift = Math.abs(i - (n - 1) / 2) * 3;
+      return `<div class="f ${it === selected ? "sel" : ""}" data-i="${i}" style="transform:rotate(${rot}deg) translateY(${lift}px)"><img src="${cardImg(it.card, "low")}" alt=""><span class="p">${fmtUSD(usd(it.card, it.variant), { dash: "?" })}</span></div>`;
+    }).join("");
+    $("fan").querySelectorAll(".f").forEach((el) => el.onclick = () => { selected = session.items[+el.dataset.i]; render(true); });
+    $("table").innerHTML = ledgerTable(session, selected, ["idx", "thumb", "name", "no", "rarity", "variant", "match", "market", "trend", "share"]);
+    $("table").querySelectorAll("tbody tr").forEach((el) => el.onclick = () => { selected = session.items[+el.dataset.i]; render(true); });
+    $("dstats").innerHTML = `
+      <div><span class="lbl">Pack value</span><b style="color:var(--gold)">${fmtUSD(st.total, { dash: "$0.00" })}</b></div>
+      <div><span class="lbl">Avg match</span><b>${st.avgConf ? (st.avgConf * 100).toFixed(1) + "%" : "-"}</b></div>
+      <div><span class="lbl">Share from best pull</span><b>${st.n ? (st.bestShare * 100).toFixed(0) + "%" : "-"}</b></div>
+      <div><span class="lbl">Value by rarity</span>${st.n ? rarityStack(session) : ""}</div>`;
+    renderStage(animate);
+  }
+
+  function renderStage(animate) {
+    const it = selected;
+    document.body.classList.toggle("hit", !!it && (usd(it.card, it.variant) || 0) >= 10);
+    if (!it) { $("stage").innerHTML = '<div class="waiting"><b>Open a pack</b>Hold each card up to the camera, one at a time.</div>'; $("pst").textContent = "Show the next card"; return; }
+    if (animate || !$("side")) $("stage").innerHTML = `<img class="card" src="${cardImg(it.card)}" alt=""><div class="side" id="side"></div>`;
+    $("pst").textContent = `Got it: ${it.card.name}`;
+    const c = it.card, v = it.variant, t = trendFor(c, v), vs = variantsOf(c);
+    const facts = metaFacts(c).filter(([k]) => ["Illustrator", "HP", "Type", "Stage", "Weakness", "Retreat", "Pokédex", "Reg. mark"].includes(k));
+    $("side").innerHTML = `
+      <div class="r">${c.rarity}</div>
+      <div class="n">${c.name}</div>
+      <div class="dim">${setInfo().name} · ${cardNumber(c)}</div>
+      <div class="v">${fmtUSD(usd(c, v))}</div>
+      <div class="lbl" style="margin-top:8px">${(it.conf * 100).toFixed(1)}% match · TCGplayer market</div>
+      ${vs.length > 1 ? vs.map((x) => `<span class="pill ${x === v ? "on" : ""}" data-v="${x}">${VARIANT_LABEL[x]} ${fmtUSD(usd(c, x), { dash: "?" })}</span>`).join("") : ""}
+      ${t ? `<div class="tr"><span class="${t.pct >= 0 ? "up" : "down"}">${sparkline(t.pts, { w: 110, h: 30 })}</span><span class="${t.pct >= 0 ? "up" : "down"}">${fmtPct(t.pct)}</span> 30d · Cardmarket</div>` : ""}
+      <dl class="facts">${facts.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("")}</dl>
+      <details><summary>${c.category === "Trainer" ? "Effect" : "Attacks"}</summary>${attacksHTML(c)}</details>`;
+    $("side").querySelectorAll(".pill").forEach((el) => el.onclick = () => session.setVariant(it, el.dataset.v));
+  }
+
+  function showSummary() {
+    if (!session.items.length) return;
+    const st = packStats(session);
+    $("summary").innerHTML = `<div class="sbox">
+      <div class="lbl">${setInfo().name} pack · ${st.n} cards</div>
+      <div class="tv">${fmtUSD(st.total)}</div>
+      <div class="sgrid">${session.items.map((it) => `<div class="${it === st.best ? "best" : ""}"><img src="${cardImg(it.card, "low")}" alt=""><span>${fmtUSD(usd(it.card, it.variant), { dash: "n/a" })}</span></div>`).join("")}</div>
+      <div class="srow">
+        <div><span class="lbl">Best pull</span><b style="color:var(--gold)">${fmtUSD(st.bestV)}</b><span class="dim">${st.best.card.name}</span></div>
+        <div><span class="lbl">Share from best</span><b>${(st.bestShare * 100).toFixed(0)}%</b></div>
+        <div><span class="lbl">Everything else</span><b>${fmtUSD(st.rest)}</b></div>
+        <div><span class="lbl">Avg match</span><b>${(st.avgConf * 100).toFixed(1)}%</b></div>
+      </div>
+      <div class="lbl">Value by rarity</div>${rarityStack(session)}
+      <p style="margin-top:24px"><button class="primary" id="again">Open another pack</button></p></div>`;
+    $("summary").classList.add("show");
+    $("again").onclick = () => { $("summary").classList.remove("show"); selected = null; session.reset(); };
+  }
+
+  const toggleDrawer = () => { $("drawer").classList.toggle("open"); $("tab").textContent = $("drawer").classList.contains("open") ? "▼ CLOSE (TAB)" : "▲ LEDGER (TAB)"; };
+  $("tab").onclick = toggleDrawer;
+  document.addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventDefault(); toggleDrawer(); } });
+  $("scan").onclick = () => session.next();
+  $("finish").onclick = showSummary;
+  $("reset").onclick = () => { selected = null; session.reset(); };
+  bindSpace(() => session.next());
+  startWebcam($("video"));
+  render(false);
+</script>
+</body>
+</html>

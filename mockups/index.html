@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Card Scanner UI mockups</title>
+<style>
+  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; background:#f4f3ef; color:#1d1d1f; }
+  .wrap { max-width:960px; margin:40px auto; padding:0 20px; }
+  h1 { margin:0 0 4px; }
+  p.sub { color:#6e6e73; margin:0 0 28px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  a.m { display:block; background:#fff; border:1px solid #e4e2dc; border-radius:14px; padding:18px 20px; color:inherit; text-decoration:none; }
+  a.m:hover { border-color:#2f6fed; }
+  a.m h2 { margin:0 0 6px; font-size:18px; }
+  a.m p { margin:0; color:#555; font-size:14px; }
+  .links { margin-top:10px; font-size:13px; }
+  .links a { color:#2f6fed; margin-right:12px; }
+  ul { color:#555; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Card Scanner UI mockups</h1>
+  <p class="sub">Fake scanning, real data: a 10-card Delta Reign pack with prices fetched from TCGdex on 2026-11-29.</p>
+  <div class="grid">
+    <a class="m" href="a-workbench.html"><h2>A. Workbench</h2><p>Clean light layout. Webcam left, full card panel right, pack strip and running total along the bottom.</p></a>
+    <a class="m" href="b-hud.html"><h2>B. HUD</h2><p>Full-screen dark webcam with sci-fi corner brackets. Card info floats beside the card, pulls stack up on the right.</p></a>
+    <a class="m" href="c-ledger.html"><h2>C. Ledger</h2><p>Dense terminal style. Small webcam, big sortable-looking table of the pack, stats and a value-by-rarity bar.</p></a>
+    <a class="m" href="d-reveal.html"><h2>D. Pack Reveal</h2><p>Each pull gets a dramatic flip-in reveal, big hits glow gold, and finishing the pack shows a summary screen.</p></a>
+  </div>
+  <h2 style="margin:32px 0 4px">Round 2: C + D hybrids</h2>
+  <p class="sub" style="margin-bottom:16px">Same data, three points on the spectrum between C (ledger) and D (reveal). Trends are hidden on cards under $1.</p>
+  <div class="grid" style="grid-template-columns:1fr 1fr 1fr">
+    <a class="m" href="e-balanced.html"><h2>E. Balanced</h2><p>C's stats strip on top, D's card reveal center stage, C's ledger table along the bottom. Summary screen on finish (Enter for next pack).</p></a>
+    <a class="m" href="f-terminal-reveal.html"><h2>F. Terminal Reveal</h2><p>C-heavy. Three columns in terminal style: webcam and stats, a big card reveal, and the ledger. New rows flash in.</p></a>
+    <a class="m" href="g-reveal-drawer.html"><h2>G. Reveal + Drawer</h2><p>D-heavy. D's look with mono numbers, plus a slide-up ledger on Tab and C-style stats in the summary.</p></a>
+  </div>
+  <h2 style="margin:32px 0 4px">Round 3: polishing E</h2>
+  <p class="sub" style="margin-bottom:16px">E's colors and flow, with a reworked pack list and a bigger webcam. Hover anything: prices, match %, trends, stats and card thumbnails all have tooltips or previews.</p>
+  <div class="grid" style="grid-template-columns:1fr 1fr 1fr">
+    <a class="m" href="h-polished-table.html"><h2>H. Polished table</h2><p>Fixed-width table with big rows, 2-line card names, match bars, sortable columns, sticky total. Large portrait webcam next to the reveal.</p></a>
+    <a class="m" href="i-pack-slots.html"><h2>I. Pack slots</h2><p>10 fixed slots instead of a table, so nothing scrolls or shifts. The webcam fills the whole stage behind the reveal.</p></a>
+    <a class="m" href="j-seen-vs-matched.html"><h2>J. Seen vs matched</h2><p>Camera and matched card side by side at the same size. The pack becomes a portfolio-style positions panel, newest on top.</p></a>
+  </div>
+  <ul>
+    <li>Press <b>Space</b> (or the scan button) to simulate holding up the next card.</li>
+    <li>Add <code>?demo=10</code> to a URL to start with the full pack already scanned (e.g. <a href="d-reveal.html?demo=10">d-reveal.html?demo=10</a>).</li>
+    <li>Allow camera access to see your real webcam behind the UI. Nothing is processed, it is only for the look.</li>
+    <li>Things to try: switch a card between Normal and Reverse Holo, click earlier pulls, and see how Nidoran♀ (no price listed) is shown.</li>
+  </ul>
+</div>
+</body>
+</html>

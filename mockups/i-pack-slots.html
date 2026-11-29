@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup I: Pack slots</title>
+<link rel="stylesheet" href="e-base.css">
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<style>
+  body { display:grid; grid-template-rows:62px 1fr 236px; }
+  /* Webcam fills the stage; the reveal sits on top of it. */
+  .stage { position:relative; min-height:0; overflow:hidden; background:#151712; }
+  .cam { position:absolute; inset:0; }
+  .cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .cam .cam-guide { left:24%; height:82%; }
+  .cam .cam-st { left:16px; top:14px; font-size:12.5px; padding:4px 10px; }
+  .scrim { position:absolute; inset:0; pointer-events:none; background:linear-gradient(90deg, rgba(11,12,10,0) 0%, rgba(11,12,10,.15) 38%, rgba(11,12,10,.88) 52%, rgba(11,12,10,.95) 100%); transition:background 1s; }
+  .stage.hit .scrim { background:linear-gradient(90deg, rgba(11,12,10,0) 0%, rgba(40,28,4,.25) 38%, rgba(40,28,4,.9) 52%, rgba(20,14,2,.96) 100%); }
+  .reveal { position:absolute; left:48%; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; gap:34px; padding:22px 28px; perspective:1200px; }
+  .reveal .card { height:100%; max-height:520px; }
+  .reveal .side { width:380px; max-height:100%; overflow:auto; padding-right:6px; }
+  .reveal .waiting { width:100%; }
+
+  /* Slots */
+  .slots-wrap { border-top:1px solid var(--line); background:var(--panel); display:grid; grid-template-columns:1fr 280px; min-height:0; }
+  .slots { display:grid; grid-template-columns:repeat(10, 1fr); gap:12px; padding:16px 18px; align-items:start; }
+  .slot { position:relative; cursor:pointer; }
+  .slot .art { aspect-ratio:63/88; border-radius:6px; overflow:hidden; background:#181b15; border:1px dashed #2d3228; display:flex; align-items:center; justify-content:center; color:#3c4135; font:700 20px var(--mono); transition:transform .15s; }
+  .slot.filled .art { border:0; box-shadow:0 4px 14px rgba(0,0,0,.55); }
+  .slot.filled:hover .art { transform:translateY(-4px); }
+  .slot .art img { width:100%; height:100%; display:block; }
+  .slot.sel .art { outline:2px solid var(--amber); outline-offset:3px; }
+  .slot.hit .art { box-shadow:0 0 0 2px var(--gold), 0 0 22px rgba(255,207,74,.55); }
+  .slot.new .art { animation:drop .6s cubic-bezier(.2,.8,.2,1); }
+  @keyframes drop { from { transform:translateY(-30px) scale(1.1); opacity:0; } }
+  .slot .p { font:700 15px var(--mono); margin-top:7px; text-align:center; }
+  .slot.hit .p { color:var(--gold); }
+  .slot .p.na { font-weight:400; font-size:12px; color:var(--mute); }
+  .slot .meta { display:flex; justify-content:center; gap:5px; margin-top:4px; align-items:center; font:11px var(--mono); }
+  .slot .no { position:absolute; top:4px; left:5px; font:10px var(--mono); color:#fff; background:rgba(0,0,0,.6); padding:0 4px; border-radius:2px; }
+  .slot .lowc { position:absolute; top:4px; right:5px; font:10px var(--mono); color:#000; background:var(--down); padding:0 4px; border-radius:2px; }
+  .totals { border-left:1px solid var(--line); padding:16px 18px; display:flex; flex-direction:column; gap:10px; overflow:auto; }
+  .totals .big { font:700 34px var(--mono); color:var(--amber); line-height:1; }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam" id="cam"></div>
+  <div class="scrim"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="slots-wrap">
+  <div class="slots" id="slots"></div>
+  <div class="totals" id="totals"></div>
+</section>
+<script>
+  $("cam").innerHTML = camHTML();
+
+  function renderSlots(animate) {
+    const s = UI.session, items = s.items;
+    let html = "";
+    for (let i = 0; i < Math.max(10, items.length); i++) {
+      const it = items[i];
+      if (!it) { html += `<div class="slot" data-tip="Slot ${i + 1}: waiting for a card"><div class="art">${i + 1}</div></div>`; continue; }
+      const c = it.card, v = it.variant, p = usd(c, v), t = trendFor(c, v);
+      html += `<div class="slot filled ${it === UI.selected ? "sel" : ""} ${p >= 10 ? "hit" : ""} ${animate && it === UI.lastAdded ? "new" : ""}" data-i="${i}" data-preview="${cardImg(c)}">
+        <div class="art"><img src="${cardImg(c, "low")}" alt=""><span class="no">${i + 1}</span>${it.conf < 0.9 ? `<span class="lowc">${(it.conf * 100).toFixed(0)}%</span>` : ""}</div>
+        <div class="p ${p == null ? "na" : ""}">${fmtUSD(p, { dash: "no price" })}</div>
+        <div class="meta">${v && v !== "normal" ? variantBadge(v) : ""}${t ? `<span class="${t.pct >= 0 ? "up" : "down"}">${t.pct >= 0 ? "▲" : "▼"}${Math.abs(t.pct).toFixed(0)}%</span>` : ""}</div>
+      </div>`;
+    }
+    $("slots").innerHTML = html;
+    $("slots").querySelectorAll(".slot[data-i]").forEach((el) => el.onclick = () => UI.select(items[+el.dataset.i]));
+    const st = packStats(s);
+    $("totals").innerHTML = `
+      <div data-tip="${esc(TIPS.total)}"><div class="lbl">Pack value</div><div class="big">${fmtUSD(st.total, { dash: "$0.00" })}</div></div>
+      <div data-tip="${esc(TIPS.rest)}"><div class="lbl">Without best pull</div><div class="mono" style="font-size:17px;font-weight:700">${st.best ? fmtUSD(st.rest) : "-"}</div></div>
+      <div><div class="lbl" data-tip="How the pack's value splits across rarities.">Value by rarity</div>${st.n ? rarityStack(s) : '<div class="legend">-</div>'}</div>`;
+  }
+
+  bootE({ label: "Mockup I", render: (animate) => {
+    renderReveal($("reveal"), animate);
+    $("stage").classList.toggle("hit", $("reveal").classList.contains("hit"));
+    renderSlots(animate);
+  } });
+</script>
+</body>
+</html>

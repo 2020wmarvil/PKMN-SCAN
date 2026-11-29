@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup A: Workbench</title>
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<style>
+  :root { --bg:#f4f3ef; --panel:#fff; --ink:#1d1d1f; --mute:#6e6e73; --line:#e4e2dc; --accent:#2f6fed; --up:#1a9e5a; --down:#d6453d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--ink); height:100vh; display:grid; grid-template-rows:auto 1fr auto; }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:16px; margin:0; font-weight:650; }
+  header .hint { color:var(--mute); font-size:12px; margin-left:auto; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  main { display:grid; grid-template-columns:1fr 440px; gap:16px; padding:16px 20px; min-height:0; }
+  .cam { position:relative; background:#2a2a2e; border-radius:14px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .cam video { width:100%; height:100%; object-fit:cover; display:none; }
+  .cam video.live { display:block; }
+  .cam .ph { color:#8a8a90; position:absolute; bottom:14px; left:16px; font-size:12px; }
+  .guide { position:absolute; height:78%; aspect-ratio:63/88; border:2px dashed rgba(255,255,255,.55); border-radius:14px; }
+  .guide.locked { border:3px solid #5be08f; box-shadow:0 0 0 9999px rgba(0,0,0,.25); }
+  .status { position:absolute; top:14px; left:16px; background:rgba(0,0,0,.55); color:#fff; padding:4px 10px; border-radius:20px; font-size:12px; }
+  .panel { background:var(--panel); border-radius:14px; border:1px solid var(--line); overflow:auto; padding:18px; }
+  .empty { color:var(--mute); text-align:center; margin-top:40%; }
+  .top { display:grid; grid-template-columns:150px 1fr; gap:16px; }
+  .top img { width:150px; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.18); }
+  .name { font-size:22px; font-weight:700; margin:0 0 2px; }
+  .sub { color:var(--mute); font-size:13px; }
+  .value { font-size:38px; font-weight:750; letter-spacing:-.5px; margin:10px 0 0; }
+  .value small { font-size:13px; color:var(--mute); font-weight:500; margin-left:4px; }
+  .conf { display:inline-block; margin-top:6px; font-size:12px; padding:2px 8px; border-radius:20px; font-weight:600; }
+  .conf.hi { background:#e3f6ea; color:#137a43; } .conf.mid { background:#fdf3d8; color:#8a6200; } .conf.lo { background:#fde5e3; color:#a8302a; }
+  .chips { display:flex; gap:6px; margin:14px 0 4px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--line); border-radius:20px; padding:4px 10px; font-size:12px; cursor:pointer; background:#fff; }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .chip .p { opacity:.7; margin-left:4px; }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); margin:18px 0 8px; }
+  .trend { display:flex; align-items:center; gap:14px; }
+  .trend .pct { font-weight:700; font-size:16px; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .trend .lbl { font-size:11px; color:var(--mute); }
+  dl { display:grid; grid-template-columns:110px 1fr; gap:6px 10px; margin:0; font-size:13px; }
+  dt { color:var(--mute); }
+  dd { margin:0; }
+  .atk { border-top:1px solid var(--line); padding:8px 0; }
+  .atk-h { display:flex; align-items:center; gap:6px; }
+  .atk-d { margin-left:auto; font-weight:700; }
+  .atk-t { color:var(--mute); font-size:12.5px; margin-top:3px; }
+  .atk-ability { background:#c0392b; color:#fff; font-size:10px; padding:1px 6px; border-radius:4px; font-weight:700; }
+  .flavor { font-style:italic; color:var(--mute); font-size:12.5px; margin-top:10px; }
+  footer { background:var(--panel); border-top:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; gap:16px; }
+  .strip { display:flex; gap:8px; overflow-x:auto; flex:1; padding:2px; }
+  .thumb { flex:none; width:64px; text-align:center; cursor:pointer; }
+  .thumb img { width:64px; border-radius:5px; display:block; outline:2px solid transparent; }
+  .thumb.sel img { outline-color:var(--accent); }
+  .thumb span { font-size:11px; font-weight:600; }
+  .thumb .rh { font-size:9px; color:var(--accent); display:block; }
+  .total { text-align:right; min-width:150px; }
+  .total .v { font-size:28px; font-weight:750; }
+  .total .l { font-size:11px; color:var(--mute); text-transform:uppercase; letter-spacing:.08em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Card Scanner</h1>
+  <button class="primary" id="scan">Simulate scan</button>
+  <button id="reset">New pack</button>
+  <span class="hint">Mockup A: Workbench. Space = simulate scan. Click thumbnails to inspect.</span>
+</header>
+<main>
+  <section class="cam">
+    <video id="video" muted playsinline></video>
+    <div class="guide" id="guide"></div>
+    <div class="status" id="status">Hold a card inside the outline</div>
+    <div class="ph">Webcam placeholder (allow camera access to see your feed)</div>
+  </section>
+  <aside class="panel" id="panel"><div class="empty">No card yet. Press Space or "Simulate scan".</div></aside>
+</main>
+<footer>
+  <div class="strip" id="strip"></div>
+  <div class="total"><div class="l">Pack value · <span id="count">0</span> cards</div><div class="v" id="total">$0.00</div></div>
+</footer>
+<script>
+  let selected = null;
+  const session = createSession((s, added) => { if (added) selected = added; render(); });
+  const $ = (id) => document.getElementById(id);
+
+  function render() {
+    $("total").textContent = fmtUSD(session.total(), { dash: "$0.00" });
+    $("count").textContent = session.items.length;
+    $("strip").innerHTML = session.items.map((it, i) => `
+      <div class="thumb ${it === selected ? "sel" : ""}" data-i="${i}">
+        <img src="${cardImg(it.card, "low")}" alt="">
+        <span>${fmtUSD(usd(it.card, it.variant), { dash: "?" })}</span>
+        ${it.variant === "reverse-holofoil" ? '<span class="rh">REV HOLO</span>' : ""}
+      </div>`).join("");
+    $("strip").querySelectorAll(".thumb").forEach((el) => el.onclick = () => { selected = session.items[+el.dataset.i]; render(); });
+    $("guide").classList.toggle("locked", !!selected);
+    $("status").textContent = selected ? `Locked: ${selected.card.name}. Swap in the next card.` : "Hold a card inside the outline";
+    renderPanel();
+  }
+
+  function renderPanel() {
+    const it = selected;
+    if (!it) { $("panel").innerHTML = '<div class="empty">No card yet. Press Space or "Simulate scan".</div>'; return; }
+    const c = it.card, v = it.variant, t = trend(c, v);
+    const vs = variantsOf(c);
+    $("panel").innerHTML = `
+      <div class="top">
+        <img src="${cardImg(c)}" alt="">
+        <div>
+          <p class="name">${c.name}</p>
+          <div class="sub">${setInfo().name} · ${cardNumber(c)} · ${c.rarity}</div>
+          <span class="conf ${confClass(it.conf)}">${(it.conf * 100).toFixed(1)}% match</span>
+          <div class="value">${fmtUSD(usd(c, v))}<small>TCGplayer market</small></div>
+        </div>
+      </div>
+      ${vs.length ? `<div class="chips">${vs.map((x) => `<span class="chip ${x === v ? "on" : ""}" data-v="${x}">${VARIANT_LABEL[x] || x}<span class="p">${fmtUSD(usd(c, x), { dash: "?" })}</span></span>`).join("")}</div>` : '<div class="sub" style="margin-top:12px">No TCGplayer price listed for this card yet.</div>'}
+      <h3>30-day trend (Cardmarket, EUR averages)</h3>
+      ${t ? `<div class="trend"><span class="${t.pct >= 0 ? "up" : "down"}">${sparkline(t.pts, { w: 160, h: 40 })}</span>
+        <div><div class="pct ${t.pct >= 0 ? "up" : "down"}">${fmtPct(t.pct)}</div><div class="lbl">30d → 7d → 1d avg</div></div></div>` : '<div class="sub">No trend data</div>'}
+      <h3>Card details</h3>
+      <dl>${metaFacts(c).map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("")}</dl>
+      ${attacksHTML(c) ? `<h3>${c.category === "Trainer" ? "Effect" : "Attacks"}</h3>${attacksHTML(c)}` : ""}
+      ${c.description ? `<div class="flavor">${c.description}</div>` : ""}`;
+    $("panel").querySelectorAll(".chip").forEach((el) => el.onclick = () => session.setVariant(it, el.dataset.v));
+  }
+
+  $("scan").onclick = () => session.next();
+  $("reset").onclick = () => { selected = null; session.reset(); };
+  bindSpace(() => session.next());
+  startWebcam($("video"));
+  render();
+</script>
+</body>
+</html>
