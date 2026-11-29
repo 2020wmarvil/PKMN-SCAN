@@ -14,6 +14,7 @@ def tmp_data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "cards.sqlite")
     monkeypatch.setattr(config, "IMAGES_DIR", tmp_path / "images")
+    monkeypatch.setattr(config, "PRELOAD_MODELS", False)
     return tmp_path
 
 

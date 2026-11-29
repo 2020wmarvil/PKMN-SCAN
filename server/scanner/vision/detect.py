@@ -435,8 +435,8 @@ TARGET_MARGIN = 0.15  # search this much beyond the target box on each side
 class Target:
     """Card-shaped target box, as fractions of the frame: centre and height."""
     cx: float = 0.5
-    cy: float = 0.55
-    height: float = 0.8
+    cy: float = 0.5
+    height: float = 0.65
 
     def box(self, w: int, h: int) -> tuple[float, float, float, float]:
         """Target box (x0, y0, x1, y1) in frame pixels, card proportions."""

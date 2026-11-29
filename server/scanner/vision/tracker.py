@@ -33,7 +33,7 @@ class State(str, Enum):
 class TrackerConfig:
     steady_frames: int = 6        # consecutive steady frames needed to lock (~0.4s at 15 fps)
     steady_move: float = 0.012    # max corner movement per frame, as a fraction of the card diagonal
-    min_sharpness: float = 20.0   # Laplacian variance of the flattened card (tune on the debug page)
+    min_sharpness: float = 8.0    # Laplacian variance of the flattened card. Real C920 cards: ~14 sharp, ~5 motion-blurred
     lost_frames: int = 5          # frames without a card before we call it removed
     change_threshold: float = 0.45  # thumbnail difference that means "different card"
 

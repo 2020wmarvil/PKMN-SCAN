@@ -33,6 +33,14 @@ Hybrid: detect card corners, warp flat, embedding nearest-neighbour search again
   - Debug page: mirrored preview, target box sliders, frame recording to `data/frames/`, manual focus and zoom when the browser exposes them.
 - Synthetic face-cam scenes (light shirt, head, monitors, thumb) still fail when two edges are invisible at once; those tests are marked xfail. Next step is tuning on recorded real frames.
 
+### Real recording, and switching to MobileSAM
+- First real recording (19 frames, 1920x1080, a Great Tusk held up in front of a hoodie, face, posters and monitors): the classic detector found **0/19**. The card shows as a solid block of edges, but its outline merges with the posters and the hand, so it's never a separate shape.
+- **MobileSAM** (Segment Anything, via Ultralytics), prompted with points inside the target box: **19/19** whole-card masks, aspect 0.70-0.72 (true 0.716). A point on the art box is ambiguous, so SAM returns 3 masks per point and we keep the largest card-shaped one; 5 points spread over the box are batched into one call.
+- Speed on the RTX 3080: ~55-60 ms per frame (SAM gets a 960 px copy; corners are refined on the full-res frame). The classic detector stays as a fallback when PyTorch isn't installed, and for full-frame search.
+- Sharpness threshold measured on real cards: ~14 when held still, ~5 when motion-blurred, so the default is 8.
+- The model (40 MB) downloads to `data/models/` on first use and is preloaded when the server starts.
+- PyTorch 2.11 (CUDA 12.8 build) and Ultralytics are now dependencies; both are needed again in phase 3 for the matching index. Ultralytics is AGPL-3.0, which is fine for this open, personal project.
+
 ## Variants (normal / reverse holo / holo)
 Must be detected, not guessed.
 1. TCGplayer price keys tell us which variants exist for a card (TCGdex `variants` flags are unreliable for new sets, e.g. me06-001 says no reverse but has a reverse price).

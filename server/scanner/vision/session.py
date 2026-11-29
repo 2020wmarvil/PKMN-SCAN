@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from .. import config
+from . import sam_detect
 from .detect import Target, detect_card, warp_card
 from .tracker import CardTracker, TrackerConfig
 
@@ -29,6 +30,8 @@ class ScanSession:
         self.debug = False
         self.save_captures = False
         self.target: Target | None = Target()
+        # "sam" (default when PyTorch is installed) or "classic" (edge/contour based)
+        self.detector = "sam" if sam_detect.available() else "classic"
         self.recording: str | None = None  # folder under data/frames while recording
         self._frame_no = 0
         self._recorded = 0
@@ -39,6 +42,8 @@ class ScanSession:
             "save_captures": self.save_captures,
             "tracker": asdict(self.tracker.cfg),
             "target": asdict(self.target) if self.target else None,
+            "detector": self.detector,
+            "sam_available": sam_detect.available(),
             "recording": self.recording,
         }
 
@@ -55,6 +60,8 @@ class ScanSession:
             self.target = None if t is None else Target(
                 **{k: float(t.get(k, getattr(self.target or Target(), k))) for k in ("cx", "cy", "height")}
             )
+        if msg.get("detector") in ("sam", "classic"):
+            self.detector = msg["detector"] if msg["detector"] == "classic" or sam_detect.available() else "classic"
         if "record" in msg:
             if msg["record"] and not self.recording:
                 self.recording = f"frames/{datetime.now():%Y%m%d-%H%M%S}"
@@ -84,10 +91,13 @@ class ScanSession:
                 import json
                 (config.DATA_DIR / self.recording / "settings.json").write_text(json.dumps(self.settings(), indent=1))
 
-        if self.debug:
-            det, dbg = detect_card(frame, target=self.target, return_debug=True)
+        use_sam = self.detector == "sam" and self.target is not None  # SAM needs the box to know where to look
+        if use_sam:
+            det, dbg = sam_detect.shared().detect(frame, self.target, return_debug=True)
         else:
-            det, dbg = detect_card(frame, target=self.target), None
+            det, dbg = detect_card(frame, target=self.target, return_debug=True)
+        if not self.debug:
+            dbg = None
         up = self.tracker.update(frame, det)
 
         msg: dict = {
@@ -100,6 +110,7 @@ class ScanSession:
             "change": None if up.change is None else round(up.change, 3),
             "detection": None,
             "lock": None,
+            "detector": "sam" if use_sam else "classic",
             "target_box": [round(v, 1) for v in self.target.box(w, h)] if self.target else None,
             "recorded": self._recorded if self.recording else None,
         }

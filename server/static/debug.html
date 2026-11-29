@@ -64,7 +64,7 @@
   <aside class="side">
     <div class="panel"><span class="lbl">Flattened (live)</span><img id="warp" class="warp" alt=""></div>
     <div class="panel"><span class="lbl">Last capture</span> <span id="capinfo" class="hint"></span><img id="capture" class="warp" alt=""></div>
-    <div class="panel wide"><span class="lbl">Edge map (what the detector sees)</span><img id="edges" alt=""></div>
+    <div class="panel wide"><span class="lbl">What the detector sees (SAM: chosen mask, classic: edges)</span><img id="edges" alt=""></div>
     <div class="panel">
       <span class="lbl">Detection</span>
       <table>
@@ -89,11 +89,13 @@
     <div class="panel wide">
       <span class="lbl">Target box</span>
       <div class="ctl">
-        <span>size</span><input type="range" id="t-height" min="0.3" max="0.98" step="0.01" value="0.8"><span id="tv-height">0.8</span>
+        <span>size</span><input type="range" id="t-height" min="0.3" max="0.98" step="0.01" value="0.65"><span id="tv-height">0.65</span>
         <span>left / right</span><input type="range" id="t-cx" min="0.15" max="0.85" step="0.01" value="0.5"><span id="tv-cx">0.5</span>
-        <span>up / down</span><input type="range" id="t-cy" min="0.3" max="0.7" step="0.01" value="0.55"><span id="tv-cy">0.55</span>
+        <span>up / down</span><input type="range" id="t-cy" min="0.3" max="0.7" step="0.01" value="0.5"><span id="tv-cy">0.5</span>
       </div>
       <div class="row">
+        <span class="lbl">detector</span>
+        <select id="detector"><option value="sam">SAM (AI)</option><option value="classic">classic edges</option></select>
         <label><input type="checkbox" id="use-target" checked> only search the target box</label>
         <label><input type="checkbox" id="mirror" checked> mirror preview</label>
         <button id="record">● record frames</button><span id="rec-info" class="hint"></span>
@@ -114,7 +116,7 @@
         <span class="lbl">jpeg</span>
         <select id="quality"><option>0.7</option><option selected>0.85</option><option>0.95</option></select>
       </div>
-      <p class="hint">Hold a card so it fills the target box. Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
+      <p class="hint">The first frame with SAM takes a few seconds while the model loads. Hold a card inside the target box. Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
     </div>
   </aside>
 </main>
@@ -171,6 +173,8 @@ function connect() {
     if (m.type === "settings") {
       settings = m;
       if (!$("sliders").children.length) buildSliders(m.tracker);
+      $("detector").value = m.detector;
+      $("detector").querySelector('[value="sam"]').disabled = !m.sam_available;
       $("record").classList.toggle("rec", !!m.recording);
       $("record").textContent = m.recording ? "■ stop recording" : "● record frames";
       $("rec-info").textContent = m.recording ? `saving to data/${m.recording}` : "";
@@ -199,7 +203,7 @@ function onFrame(m) {
   $("proc").textContent = m.proc_ms + "ms";
   $("state").textContent = m.state; $("state").className = "state-" + m.state;
   const d = m.detection;
-  $("d-method").textContent = d ? d.method : "-";
+  $("d-method").textContent = d ? d.method : (m.detector ?? "-");
   $("d-refined").textContent = d ? (d.refined ? "yes" : "no") : "-";
   $("d-area").textContent = d ? (d.area_frac * 100).toFixed(1) + "%" : "-";
   $("d-aspect").textContent = d ? d.aspect.toFixed(3) : "-";
@@ -278,6 +282,7 @@ for (const k of ["height", "cx", "cy"]) {
 $("use-target").onchange = () => send({ target: targetSettings() });
 $("mirror").onchange = (e) => $("stage").classList.toggle("mirror", e.target.checked);
 $("record").onclick = () => send({ record: !settings?.recording });
+$("detector").onchange = (e) => send({ detector: e.target.value });
 
 // Focus / zoom controls, when the browser exposes them for this camera.
 function buildCameraControls() {

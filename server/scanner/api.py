@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from . import config, db
 from .pricing import price_summary
 from .tcgdex import NotFound, TCGdex, TCGdexError
+from .vision import sam_detect
 from .vision.session import ScanSession
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -27,6 +29,9 @@ async def lifespan(app: FastAPI):
     db.connect().close()  # create the schema
     # Short retry budget: a scan should never hang for long on a TCGdex outage.
     app.state.tcgdex = TCGdex(concurrency=4, max_retries=3, timeout=15)
+    if sam_detect.available() and config.PRELOAD_MODELS:
+        # Load MobileSAM in the background so the first scan doesn't stall.
+        threading.Thread(target=sam_detect.shared()._predictor, daemon=True).start()
     yield
     await app.state.tcgdex.aclose()
 

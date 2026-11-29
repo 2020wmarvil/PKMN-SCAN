@@ -56,7 +56,7 @@ def test_recording_saves_raw_frames(tmp_data_dir):
     frame = jpeg(make_background(rng, "dark"))
     with TestClient(app) as client, client.websocket_connect("/ws/scan") as ws:
         ws.receive_json()
-        ws.send_json({"record": True, "target": {"cx": 0.4, "cy": 0.5, "height": 0.7}})
+        ws.send_json({"record": True, "detector": "classic", "target": {"cx": 0.4, "cy": 0.5, "height": 0.7}})
         s = ws.receive_json()
         assert s["recording"].startswith("frames/") and s["target"]["cx"] == 0.4
         for _ in range(9):
