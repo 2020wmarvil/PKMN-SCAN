@@ -1,4 +1,4 @@
-# Pokémon Card Scanner
+# PKMN//SCAN
 
 Hold a card up to your webcam and see what it is and what it's worth. Built for opening packs live: every pull gets a reveal, and the pack's total value adds up as you go.
 
