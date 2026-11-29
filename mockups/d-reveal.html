@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup D: Pack Reveal</title>
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<style>
+  :root { --ink:#fff; --mute:rgba(255,255,255,.6); --gold:#ffcf4a; --up:#6ef0a0; --down:#ff7a7a; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; overflow:hidden; color:var(--ink); font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:linear-gradient(160deg,#3b1f6e,#16123a 55%,#0b1a3a); }
+  body.hit { background:linear-gradient(160deg,#6e4a10,#2a1a3a 55%,#0b1a3a); transition:background 1s; }
+  .pip { position:fixed; top:18px; left:18px; width:260px; aspect-ratio:16/10; border-radius:12px; overflow:hidden; background:#000; box-shadow:0 8px 30px rgba(0,0,0,.4); border:2px solid rgba(255,255,255,.2); }
+  .pip video { width:100%; height:100%; object-fit:cover; display:none; } .pip video.live { display:block; }
+  .pip .g { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); height:80%; aspect-ratio:63/88; border:2px dashed rgba(255,255,255,.6); border-radius:6px; }
+  .pip .s { position:absolute; bottom:6px; left:8px; font-size:11px; background:rgba(0,0,0,.6); padding:1px 8px; border-radius:10px; }
+  .total { position:fixed; top:18px; right:24px; text-align:right; }
+  .total .l { font-size:12px; color:var(--mute); letter-spacing:.12em; text-transform:uppercase; }
+  .total .v { font-size:48px; font-weight:800; line-height:1.05; }
+  .stage { position:fixed; inset:0 0 170px 0; display:flex; align-items:center; justify-content:center; gap:44px; perspective:1200px; }
+  .card { height:min(60vh, 560px); aspect-ratio:63/88; border-radius:4.5%/3.2%; box-shadow:0 20px 60px rgba(0,0,0,.55); animation:flip .7s cubic-bezier(.2,.8,.2,1); }
+  body.hit .card { box-shadow:0 0 80px rgba(255,207,74,.55), 0 20px 60px rgba(0,0,0,.55); }
+  @keyframes flip { from { transform:rotateY(90deg) scale(.85); opacity:0; } to { transform:none; opacity:1; } }
+  .side { width:360px; animation:fade .6s .2s both; }
+  @keyframes fade { from { opacity:0; transform:translateY(12px); } }
+  .side .r { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--gold); }
+  .side .n { font-size:34px; font-weight:800; line-height:1.1; margin:4px 0; }
+  .side .m { color:var(--mute); }
+  .side .v { font-size:64px; font-weight:850; margin-top:14px; line-height:1; letter-spacing:-1.5px; }
+  body.hit .side .v { color:var(--gold); text-shadow:0 0 30px rgba(255,207,74,.5); }
+  .side .c { margin-top:8px; font-size:13px; color:var(--mute); }
+  .pill { display:inline-block; padding:4px 12px; border-radius:20px; background:rgba(255,255,255,.12); margin:12px 6px 0 0; cursor:pointer; font-size:13px; }
+  .pill.on { background:#fff; color:#1a1440; font-weight:700; }
+  .tr { margin-top:16px; display:flex; align-items:center; gap:10px; font-size:13px; color:var(--mute); }
+  .up { color:var(--up); } .down { color:var(--down); }
+  details { margin-top:14px; font-size:12.5px; }
+  summary { cursor:pointer; color:var(--mute); }
+  dl { display:grid; grid-template-columns:90px 1fr; gap:3px 10px; margin:8px 0 0; } dt { color:var(--mute); } dd { margin:0; }
+  .atk { margin-top:6px; } .atk-h { display:flex; gap:6px; align-items:center; } .atk-d { margin-left:auto; font-weight:700; } .atk-t { color:var(--mute); }
+  .atk-ability { background:var(--down); color:#000; font-size:10px; padding:0 5px; border-radius:3px; font-weight:800; }
+  .waiting { text-align:center; color:var(--mute); font-size:18px; }
+  .waiting b { display:block; font-size:42px; color:#fff; margin-bottom:8px; }
+  .fan { position:fixed; left:0; right:0; bottom:20px; height:140px; display:flex; justify-content:center; align-items:flex-end; }
+  .fan .f { width:84px; margin:0 -14px; cursor:pointer; transition:transform .2s; position:relative; }
+  .fan .f img { width:100%; border-radius:5px; box-shadow:0 6px 16px rgba(0,0,0,.5); }
+  .fan .f:hover { transform:translateY(-16px) !important; z-index:5; }
+  .fan .f.sel img { outline:3px solid #fff; }
+  .fan .f .p { position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); font-size:11px; font-weight:700; background:rgba(0,0,0,.7); padding:0 6px; border-radius:8px; white-space:nowrap; }
+  .controls { position:fixed; right:24px; bottom:178px; display:flex; gap:8px; }
+  button { font:inherit; color:#fff; background:rgba(255,255,255,.12); border:0; border-radius:20px; padding:8px 16px; cursor:pointer; }
+  button.primary { background:#fff; color:#1a1440; font-weight:700; }
+  .hint { position:fixed; left:24px; bottom:178px; font-size:12px; color:var(--mute); }
+  .summary { position:fixed; inset:0; background:rgba(8,6,24,.92); backdrop-filter:blur(8px); display:none; align-items:center; justify-content:center; z-index:20; }
+  .summary.show { display:flex; animation:fade .4s; }
+  .sbox { width:min(880px, 92vw); text-align:center; }
+  .sbox h2 { font-size:14px; letter-spacing:.2em; text-transform:uppercase; color:var(--mute); margin:0; }
+  .sbox .tv { font-size:84px; font-weight:850; color:var(--gold); line-height:1.1; }
+  .sgrid { display:grid; grid-template-columns:repeat(5, 1fr); gap:14px; margin:26px 0; }
+  .sgrid div img { width:100%; border-radius:6px; }
+  .sgrid div.best img { box-shadow:0 0 0 3px var(--gold), 0 0 30px rgba(255,207,74,.5); }
+  .sgrid div span { display:block; font-size:12px; margin-top:4px; }
+  .stats { display:flex; justify-content:center; gap:40px; color:var(--mute); }
+  .stats b { display:block; color:#fff; font-size:22px; }
+</style>
+</head>
+<body>
+<div class="pip"><video id="video" muted playsinline></video><div class="g"></div><div class="s" id="pst">Show the next card</div></div>
+<div class="total"><div class="l">This pack</div><div class="v" id="total">$0.00</div><div class="l"><span id="count">0</span> / 10 cards</div></div>
+<div class="stage" id="stage"></div>
+<div class="hint">Mockup D: Pack Reveal. Space = reveal the next card.</div>
+<div class="controls"><button id="reset">New pack</button><button id="finish">Finish pack</button><button class="primary" id="scan">Reveal next</button></div>
+<div class="fan" id="fan"></div>
+<div class="summary" id="summary"></div>
+<script>
+  let selected = null;
+  const $ = (id) => document.getElementById(id);
+  const session = createSession((s, added) => { if (added) selected = added; render(!!added); if (s.done() && added) setTimeout(showSummary, 1800); });
+
+  function render(animate) {
+    $("total").textContent = fmtUSD(session.total(), { dash: "$0.00" });
+    $("count").textContent = session.items.length;
+    const n = session.items.length;
+    $("fan").innerHTML = session.items.map((it, i) => {
+      const rot = (i - (n - 1) / 2) * 4, lift = Math.abs(i - (n - 1) / 2) * 3;
+      return `<div class="f ${it === selected ? "sel" : ""}" data-i="${i}" style="transform:rotate(${rot}deg) translateY(${lift}px)"><img src="${cardImg(it.card, "low")}" alt=""><span class="p">${fmtUSD(usd(it.card, it.variant), { dash: "?" })}</span></div>`;
+    }).join("");
+    $("fan").querySelectorAll(".f").forEach((el) => el.onclick = () => { selected = session.items[+el.dataset.i]; render(true); });
+    renderStage(animate);
+  }
+
+  function renderStage(animate) {
+    const it = selected;
+    document.body.classList.toggle("hit", !!it && (usd(it.card, it.variant) || 0) >= 10);
+    if (!it) { $("stage").innerHTML = '<div class="waiting"><b>Open a pack</b>Hold each card up to the camera, one at a time.</div>'; $("pst").textContent = "Show the next card"; return; }
+    if (!animate) return updateSide(it);
+    const c = it.card;
+    $("pst").textContent = `Got it: ${c.name}`;
+    $("stage").innerHTML = `<img class="card" src="${cardImg(c)}" alt=""><div class="side" id="side"></div>`;
+    updateSide(it);
+  }
+
+  function updateSide(it) {
+    const c = it.card, v = it.variant, t = trend(c, v), vs = variantsOf(c);
+    $("side").innerHTML = `
+      <div class="r">${c.rarity}</div>
+      <div class="n">${c.name}</div>
+      <div class="m">${setInfo().name} · ${cardNumber(c)}</div>
+      <div class="v">${fmtUSD(usd(c, v))}</div>
+      <div class="c">${(it.conf * 100).toFixed(1)}% match · TCGplayer market</div>
+      ${vs.length > 1 ? vs.map((x) => `<span class="pill ${x === v ? "on" : ""}" data-v="${x}">${VARIANT_LABEL[x]} ${fmtUSD(usd(c, x), { dash: "?" })}</span>`).join("") : ""}
+      ${t ? `<div class="tr"><span class="${t.pct >= 0 ? "up" : "down"}">${sparkline(t.pts, { w: 110, h: 30 })}</span><span class="${t.pct >= 0 ? "up" : "down"}">${fmtPct(t.pct)}</span> over 30 days (Cardmarket)</div>` : ""}
+      <details><summary>Card details</summary><dl>${metaFacts(c).map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("")}</dl>${attacksHTML(c)}</details>`;
+    $("side").querySelectorAll(".pill").forEach((el) => el.onclick = () => { it.variant = el.dataset.v; render(false); });
+  }
+
+  function showSummary() {
+    if (!session.items.length) return;
+    const best = session.best(), total = session.total();
+    const bestV = usd(best.card, best.variant) || 0;
+    $("summary").innerHTML = `<div class="sbox">
+      <h2>${setInfo().name} pack · ${session.items.length} cards</h2>
+      <div class="tv">${fmtUSD(total)}</div>
+      <div class="sgrid">${session.items.map((it) => `<div class="${it === best ? "best" : ""}"><img src="${cardImg(it.card, "low")}" alt=""><span>${fmtUSD(usd(it.card, it.variant), { dash: "no price" })}</span></div>`).join("")}</div>
+      <div class="stats">
+        <div><b>${best.card.name}</b>best pull, ${fmtUSD(bestV)}</div>
+        <div><b>${total ? ((bestV / total) * 100).toFixed(0) : 0}%</b>of value from best pull</div>
+        <div><b>${fmtUSD(total - bestV)}</b>everything else</div>
+      </div>
+      <p style="margin-top:28px"><button class="primary" id="again">Open another pack</button></p></div>`;
+    $("summary").classList.add("show");
+    $("again").onclick = () => { $("summary").classList.remove("show"); selected = null; session.reset(); };
+  }
+
+  $("scan").onclick = () => session.next();
+  $("finish").onclick = showSummary;
+  $("reset").onclick = () => { selected = null; session.reset(); };
+  bindSpace(() => session.next());
+  startWebcam($("video"));
+  render(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+[
+ {
+  "id": "me06-055",
+  "localId": "055",
+  "name": "Nidoran♀",
+  "image": "https://assets.tcgdex.net/en/me/me06/055",
+  "rarity": "Common",
+  "illustrator": "tayu",
+  "hp": 60,
+  "types": [
+   "Darkness"
+  ],
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Colorless"
+    ],
+    "name": "Find a Friend",
+    "effect": "Search your deck for a Pokémon, reveal it, and put it into your hand. Then, shuffle your deck."
+   },
+   {
+    "cost": [
+     "Darkness"
+    ],
+    "name": "Gnaw",
+    "damage": 10
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "category": "Pokemon",
+  "pricing": {
+   "cardmarket": null,
+   "tcgplayer": null
+  },
+  "set": {
+   "id": "me06",
+   "name": "Delta Reign",
+   "cardCount": {
+    "official": 103,
+    "total": 141
+   }
+  }
+ },
+ {
+  "id": "me06-078",
+  "localId": "078",
+  "name": "Eevee",
+  "image": "https://assets.tcgdex.net/en/me/me06/078",
+  "rarity": "Common",
+  "illustrator": "UKUMO uiti",
+  "hp": 70,
+  "types": [
+   "Colorless"
+  ],
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Colorless"
+    ],
+    "name": "Nap",
+    "effect": "Heal 20 damage from this Pokémon."
+   },
+   {
+    "cost": [
+     "Colorless"
+    ],
+    "name": "Headbutt",
+    "damage": 10
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "category": "Pokemon",
+  "pricing": {
+   "cardmarket": {
+    "updated": "2026-11-29T16:33:32.244Z",
+    "unit": "EUR",
+    "idProduct": 918906,
+    "avg": 0.04,
+    "low": 0.02,
+    "trend": 0.03,
+    "avg1": 0.04,
+    "avg7": 0.04,
+    "avg30": 0.04,
+    "avg-holo": 0.18,
+    "low-holo": 0.02,
+    "trend-holo": 0.02,
+    "avg1-holo": 0.31,
+    "avg7-holo": 0.19,
+    "avg30-holo": 0.18
+   },
+   "tcgplayer": {
+    "unit": "USD",
+    "updated": "2026-11-29T16:33:48.888Z",
+    "normal": {
+     "productId": 726539,
+     "lowPrice": 0.01,
+     "midPrice": 0.2,
+     "highPrice": 1.76,
+     "marketPrice": 0.21,
+     "directLowPrice": 0.05
+    },
+    "reverse-holofoil": {
+     "productId": 726539,
+     "lowPrice": 0.05,
+     "midPrice": 0.4,
+     "highPrice": 15.4,
+     "marketPrice": 0.41,
+     "directLowPrice": 0.41
+    }
+   }
+  },
+  "set": {
+   "id": "me06",
+   "name": "Delta Reign",
+   "cardCount": {
+    "official": 103,
+    "total": 141
+   }
+  }
+ },
+ {
+  "id": "me06-138",
+  "localId": "138",
+  "name": "Mega Rayquaza ex",
+  "image": "https://assets.tcgdex.net/en/me/me06/138",
+  "rarity": "Special illustration rare",
+  "illustrator": "Kazuki Minami",
+  "hp": 280,
+  "types": [
+   "Colorless"
+  ],
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fire",
+     "Lightning",
+     "Colorless"
+    ],
+    "name": "Storm Emerald",
+    "effect": "This attack does 50 damage for each <span class=\"energy-symbol Fire\" title=\"Fire\">Fire</span> Energy and each <span class=\"energy-symbol Lightning\" title=\"Lightning\">Lightning</span> Energy attached to all of your Pokémon.",
+    "damage": "50×"
+   }
+  ],
+  "abilities": [
+   {
+    "type": "Ability",
+    "name": "Ruler's Roar",
+    "effect": "Once during your turn, when you play this Pokémon from your hand onto your Bench, you may use this Ability. Look at the top 4 cards of your deck and attach a Basic Energy card you find there to this Pokémon. Shuffle the other cards and put them on the bottom of your deck."
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "category": "Pokemon",
+  "pricing": {
+   "cardmarket": {
+    "updated": "2026-11-29T16:33:32.214Z",
+    "unit": "EUR",
+    "idProduct": 918912,
+    "avg": 3.92,
+    "low": 1.5,
+    "trend": 2.19,
+    "avg1": 3.04,
+    "avg7": 2.94,
+    "avg30": 3.62,
+    "avg-holo": null,
+    "low-holo": null,
+    "trend-holo": 0,
+    "avg1-holo": null,
+    "avg7-holo": null,
+    "avg30-holo": null
+   },
+   "tcgplayer": {
+    "unit": "USD",
+    "updated": "2026-11-29T16:33:48.888Z",
+    "holofoil": {
+     "productId": 728061,
+     "lowPrice": 287.73,
+     "midPrice": 399.99,
+     "highPrice": 1999.99,
+     "marketPrice": 292.92,
+     "directLowPrice": null
+    }
+   }
+  },
+  "set": {
+   "id": "me06",
+   "name": "Delta Reign",
+   "cardCount": {
+    "official": 103,
+    "total": 141
+   }
+  }
+ }
+]

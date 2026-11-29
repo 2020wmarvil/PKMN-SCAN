@@ -1,4 +1,4 @@
-# PokemonCardScanner
+# PKMN//SCAN
 
 Local webcam app that identifies modern English Pokémon cards in real time and shows their market value, built for opening packs live.
 

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup H: Polished table</title>
+<link rel="stylesheet" href="e-base.css">
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<style>
+  body { display:grid; grid-template-rows:62px 1fr 330px; }
+  .stage { display:flex; align-items:center; justify-content:center; gap:40px; padding:18px 28px; min-height:0; perspective:1200px; transition:background 1s; background:radial-gradient(ellipse at 50% 50%, #1b1d17, var(--bg) 70%); }
+  .stage.hit { background:radial-gradient(ellipse at 50% 50%, #3a2a08, var(--bg) 70%); }
+  .cam { position:relative; height:100%; aspect-ratio:3/4; background:#151712; border:1px solid var(--line); overflow:hidden; flex:none; }
+  .cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .reveal { display:flex; align-items:center; gap:40px; height:100%; }
+  .reveal .card { height:100%; max-height:520px; }
+  .reveal .side { max-height:100%; overflow:auto; padding-right:6px; }
+
+  /* Ledger */
+  .ledger-wrap { border-top:1px solid var(--line); background:var(--panel); display:grid; grid-template-columns:1fr 300px; min-height:0; }
+  .tw { overflow-y:auto; overflow-x:hidden; min-height:0; position:relative; scroll-padding:40px 0 48px; }
+  table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:14px; }
+  thead th { position:sticky; top:0; z-index:2; background:var(--panel); color:var(--mute); text-align:left; font-weight:400; font-size:11px; text-transform:uppercase; letter-spacing:.07em; padding:9px 12px; border-bottom:1px solid var(--line); user-select:none; }
+  thead th.sortable { cursor:pointer; } thead th.sortable:hover { color:var(--amber); }
+  thead th .arr { color:var(--amber); margin-left:4px; }
+  th.r, td.r { text-align:right; }
+  tbody td { padding:0 12px; height:58px; border-bottom:1px solid var(--line2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover td { background:var(--panel2); }
+  tbody tr.sel td { background:#221d0b; }
+  tbody tr.sel td:first-child { box-shadow:inset 3px 0 0 var(--amber); }
+  tbody tr.new td { animation:flash 1.4s ease-out; }
+  @keyframes flash { from { background:#4a3a08; } }
+  td.idx { color:var(--mute); }
+  td.art img { height:48px; aspect-ratio:63/88; display:block; border-radius:3px; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  td.name .n1 { font:600 14.5px var(--sans); overflow:hidden; text-overflow:ellipsis; }
+  td.name .n2 { font-size:11.5px; color:var(--mute); overflow:hidden; text-overflow:ellipsis; }
+  td.price { font-size:16px; font-weight:700; }
+  td.price.hit { color:var(--gold); }
+  td.price.na { color:var(--mute); font-weight:400; font-size:13px; }
+  .mbar { display:inline-block; width:44px; height:4px; background:#2a2e25; vertical-align:middle; margin-right:8px; }
+  .mbar i { display:block; height:100%; background:var(--up); }
+  .mbar.lo i { background:var(--down); }
+  td.trend-c { display:table-cell; }
+  td.trend-c .tw2 { display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:12.5px; }
+  .share { display:flex; align-items:center; gap:8px; font-size:12.5px; }
+  .share .bar { flex:1; height:6px; background:#22261e; }
+  .share .bar i { display:block; height:100%; background:var(--amber); }
+  .share span { width:38px; text-align:right; color:var(--mute); }
+  tfoot td { position:sticky; bottom:0; background:var(--panel); border-top:1px solid var(--line); height:44px; padding:0 12px; font-size:13px; }
+  tfoot td.price { color:var(--amber); font-size:17px; }
+  .empty-row td { color:var(--mute); text-align:center; height:120px; font-size:13px; }
+  .dist { border-left:1px solid var(--line); padding:16px 18px; overflow:auto; }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="ledger-wrap">
+  <div class="tw" id="tw"></div>
+  <div class="dist"><div class="lbl" data-tip="How the pack's value splits across rarities.">Value by rarity</div><div id="dist"></div></div>
+</section>
+<script>
+  document.querySelector(".cam").innerHTML = camHTML();
+  let sortBy = "order", sortDir = 1;
+
+  function sortedItems() {
+    const items = UI.session.items.map((it, i) => ({ it, i }));
+    if (sortBy === "value") items.sort((a, b) => sortDir * ((usd(b.it.card, b.it.variant) || 0) - (usd(a.it.card, a.it.variant) || 0)));
+    else if (sortBy === "match") items.sort((a, b) => sortDir * (a.it.conf - b.it.conf));
+    else items.sort((a, b) => sortDir * (a.i - b.i));
+    return items;
+  }
+
+  function renderLedger(animate) {
+    const s = UI.session, total = s.total();
+    const sh = (key, label, cls = "", tip = "") => `<th class="sortable ${cls}" data-sort="${key}" ${tip ? `data-tip="${esc(tip)}"` : ""}>${label}${sortBy === key ? `<span class="arr">${sortDir > 0 ? "▼" : "▲"}</span>` : ""}</th>`;
+    const rows = sortedItems().map(({ it, i }) => {
+      const c = it.card, v = it.variant, p = usd(c, v), t = trendFor(c, v);
+      const share = total && p ? (p / total) * 100 : 0;
+      return `<tr data-i="${i}" class="${it === UI.selected ? "sel" : ""} ${animate && it === UI.lastAdded ? "new" : ""}">
+        <td class="idx">${String(i + 1).padStart(2, "0")}</td>
+        <td class="art" data-preview="${cardImg(c)}"><img src="${cardImg(c, "low")}" alt=""></td>
+        <td class="name"><div class="n1">${c.name}</div><div class="n2">${cardNumber(c)} · ${c.rarity}</div></td>
+        <td>${variantBadge(v)}</td>
+        <td class="r" data-tip="${esc(TIPS.match)}"><span class="mbar ${it.conf < 0.9 ? "lo" : ""}"><i style="width:${Math.max(0, (it.conf - 0.8) / 0.2) * 100}%"></i></span><span class="${it.conf < 0.9 ? "down" : ""}">${(it.conf * 100).toFixed(1)}%</span></td>
+        <td class="r price ${p >= 10 ? "hit" : ""} ${p == null ? "na" : ""}" data-tip="${esc(priceTip(c, v))}">${fmtUSD(p, { dash: "no price" })}</td>
+        <td class="r trend-c" data-tip="${esc(trendTip(c, v))}"><div class="tw2 ${t ? (t.pct >= 0 ? "up" : "down") : "dim"}">${t ? sparkline(t.pts, { w: 44, h: 18, dots: false }) + fmtPct(t.pct) : "·"}</div></td>
+        <td data-tip="${esc(TIPS.share)}"><div class="share"><div class="bar"><i style="width:${share}%"></i></div><span>${share >= 1 ? share.toFixed(0) + "%" : share ? "<1%" : ""}</span></div></td>
+      </tr>`;
+    }).join("");
+    $("tw").innerHTML = `<table>
+      <colgroup><col style="width:52px"><col style="width:58px"><col><col style="width:130px"><col style="width:130px"><col style="width:120px"><col style="width:130px"><col style="width:170px"></colgroup>
+      <thead><tr>${sh("order", "#")}<th></th><th>Card</th><th data-tip="${esc(TIPS.variant)}">Variant</th>${sh("match", "Match", "r", TIPS.match)}${sh("value", "Market", "r", "TCGplayer market price (USD). Click to sort by value.")}<th class="r" data-tip="${esc(TIPS.trend)}">30d</th><th data-tip="${esc(TIPS.share)}">Share of pack</th></tr></thead>
+      <tbody>${rows || `<tr class="empty-row"><td colspan="8">Cards you scan will appear here.</td></tr>`}</tbody>
+      ${s.items.length ? `<tfoot><tr><td></td><td></td><td class="lbl">Total · ${s.items.length} cards</td><td></td><td></td><td class="r price">${fmtUSD(total)}</td><td></td><td></td></tr></tfoot>` : ""}
+    </table>`;
+    $("tw").querySelectorAll("tbody tr[data-i]").forEach((el) => el.onclick = () => UI.select(UI.session.items[+el.dataset.i]));
+    $("tw").querySelectorAll("th[data-sort]").forEach((el) => el.onclick = () => {
+      const k = el.dataset.sort; sortDir = sortBy === k ? -sortDir : 1; sortBy = k; renderLedger(false);
+    });
+    const newRow = $("tw").querySelector("tr.new, tr.sel");
+    if (newRow && animate) newRow.scrollIntoView({ block: "nearest" });
+    $("dist").innerHTML = s.items.length ? rarityStack(s) : '<div class="legend">-</div>';
+  }
+
+  bootE({ label: "Mockup H", render: (animate) => { renderReveal($("reveal"), animate); $("stage").classList.toggle("hit", $("reveal").classList.contains("hit")); renderLedger(animate); } });
+</script>
+</body>
+</html>

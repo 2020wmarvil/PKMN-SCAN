@@ -1,0 +1,31 @@
+# Roadmap
+
+Hardware: RTX 3080 (12 GB), i9-12900KS, 64 GB RAM, Logitech C920 webcam (1080p, autofocus).
+
+## Phase 1: Card data and local cache (done)
+Code in `server/scanner/` (`tcgdex.py`, `db.py`, `pricing.py`, `sync.py`, `api.py`). Usage in the README.
+- Python project (FastAPI server) and SQLite cache.
+- Sync script: pull every modern English set and card from TCGdex with retry/backoff, store metadata + prices, download card images (low res for the index).
+- Price refresh on demand (cached, refreshed daily).
+
+## Phase 2: Find and flatten the card
+- Browser streams frames to the local server (WebSocket).
+- OpenCV: find the card's four corners, perspective-warp to a flat 630x880 image.
+- "Held steady" detection so each card is scanned once, and "card changed" detection so the next one triggers.
+- Debug page showing the raw frame, detected corners and the warped card.
+
+## Phase 3: Identify the card
+- Build an embedding index of all card images on the GPU (CLIP or DINOv2, pick by testing).
+- Nearest-neighbour match on the warped card, confidence from the score gap.
+- OCR of the bottom-left collector number to break ties between reprints and similar art.
+- Accuracy check against a handful of your real cards.
+
+## Phase 4: Detect the variant
+- Use the price list to know which variants exist.
+- Measure foil sparkle across frames in the border vs the art box (reverse holo vs holo vs normal).
+- Tune thresholds on your real cards.
+
+## Phase 5: The real UI (mockup I)
+- Port mockup I to Vite + TypeScript, wired to the server over WebSocket.
+- Live webcam, reveal on lock, 10 pack slots, KPIs, tooltips, summary screen, variant correction.
+- Session history saved to SQLite.

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup C: Ledger</title>
+<script src="mock-data.js"></script>
+<script src="common.js"></script>
+<style>
+  :root { --bg:#0b0c0a; --panel:#121410; --line:#262a22; --ink:#d9dccf; --mute:#7c8170; --amber:#ffb000; --up:#7bd88f; --down:#ff6b5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; background:var(--bg); color:var(--ink); font:13px/1.45 "Cascadia Mono", Consolas, ui-monospace, monospace; display:grid; grid-template-rows:auto 1fr; }
+  header { display:flex; gap:18px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header b { color:var(--amber); letter-spacing:.1em; }
+  header .hint { margin-left:auto; color:var(--mute); font-size:11.5px; }
+  button { font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line); padding:3px 10px; cursor:pointer; }
+  button:hover { border-color:var(--amber); color:var(--amber); }
+  main { display:grid; grid-template-columns:380px 1fr; min-height:0; }
+  .left { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .cam { position:relative; aspect-ratio:4/3; background:#1a1c17; display:flex; align-items:center; justify-content:center; border-bottom:1px solid var(--line); }
+  .cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; } .cam video.live { display:block; }
+  .guide { position:relative; height:84%; aspect-ratio:63/88; border:1px solid var(--amber); }
+  .cam .st { position:absolute; left:8px; top:6px; font-size:11px; color:var(--amber); background:rgba(0,0,0,.6); padding:1px 6px; }
+  .cur { padding:12px 14px; overflow:auto; flex:1; }
+  .cur .row { display:flex; gap:12px; }
+  .cur img { width:110px; }
+  .lbl { color:var(--mute); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+  .big { font-size:30px; color:var(--amber); font-weight:700; }
+  .nm { font-size:16px; font-weight:700; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .vs { display:flex; gap:4px; margin:10px 0; }
+  .vs span { border:1px solid var(--line); padding:2px 7px; cursor:pointer; font-size:11.5px; }
+  .vs span.on { border-color:var(--amber); color:var(--amber); }
+  dl { display:grid; grid-template-columns:96px 1fr; gap:2px 8px; margin:10px 0 0; font-size:12px; }
+  dt { color:var(--mute); } dd { margin:0; }
+  .atk { border-top:1px dashed var(--line); padding:5px 0; font-size:12px; } .atk-h { display:flex; gap:6px; align-items:center; } .atk-d { margin-left:auto; color:var(--amber); } .atk-t { color:var(--mute); }
+  .atk-ability { color:var(--down); font-size:10.5px; }
+  .right { display:grid; grid-template-rows:auto 1fr auto; min-height:0; }
+  .kpis { display:grid; grid-template-columns:repeat(5, 1fr); border-bottom:1px solid var(--line); }
+  .kpi { padding:10px 14px; border-right:1px solid var(--line); }
+  .kpi:last-child { border-right:0; }
+  .kpi .v { font-size:22px; font-weight:700; }
+  .kpi .v.amber { color:var(--amber); }
+  .tablewrap { overflow:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th { position:sticky; top:0; background:var(--panel); color:var(--mute); text-align:left; font-weight:400; font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:6px 10px; border-bottom:1px solid var(--line); }
+  td { padding:5px 10px; border-bottom:1px solid #1a1d17; white-space:nowrap; }
+  tr { cursor:pointer; }
+  tr:hover td { background:#171a14; }
+  tr.sel td { background:#211d0c; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  th.num { text-align:right; }
+  td .rh { color:var(--amber); font-size:10.5px; border:1px solid var(--amber); padding:0 4px; margin-left:4px; }
+  .share { display:inline-block; height:8px; background:var(--amber); vertical-align:middle; opacity:.8; }
+  .lowc { color:var(--down); }
+  .dist { border-top:1px solid var(--line); padding:10px 14px; }
+  .stack { display:flex; height:14px; margin-top:6px; }
+  .stack div { height:100%; }
+  .legend { display:flex; gap:14px; margin-top:6px; font-size:11px; color:var(--mute); flex-wrap:wrap; }
+  .legend i { display:inline-block; width:9px; height:9px; margin-right:4px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <b>PKMN//SCAN</b>
+  <span style="color:var(--mute)">SET <span style="color:var(--ink)" id="setname"></span></span>
+  <button id="scan">[SPACE] scan</button><button id="reset">new pack</button>
+  <span class="hint">Mockup C: Ledger. Click a row to inspect it.</span>
+</header>
+<main>
+  <section class="left">
+    <div class="cam"><video id="video" muted playsinline></video><div class="guide"></div><div class="st" id="st">● WAITING</div></div>
+    <div class="cur" id="cur"><span class="lbl">No card scanned</span></div>
+  </section>
+  <section class="right">
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Pack value (USD)</div><div class="v amber" id="k-total">$0.00</div></div>
+      <div class="kpi"><div class="lbl">Cards</div><div class="v" id="k-count">0</div></div>
+      <div class="kpi"><div class="lbl">Best pull</div><div class="v" id="k-best">-</div></div>
+      <div class="kpi"><div class="lbl">Value w/o best</div><div class="v" id="k-rest">-</div></div>
+      <div class="kpi"><div class="lbl">Avg match</div><div class="v" id="k-conf">-</div></div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>Card</th><th>No.</th><th>Rarity</th><th>Variant</th><th class="num">Match</th><th class="num">Market</th><th class="num">30d</th><th>Share of pack</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="dist"><span class="lbl">Value by rarity</span><div class="stack" id="stack"></div><div class="legend" id="legend"></div></div>
+  </section>
+</main>
+<script>
+  let selected = null;
+  const $ = (id) => document.getElementById(id);
+  const RARITY_COLOR = ["#ffb000", "#7bd88f", "#5bb4ff", "#d58bff", "#ff6b5b", "#9aa090"];
+  const session = createSession((s, added) => { if (added) selected = added; render(); });
+  $("setname").textContent = `${setInfo().name.toUpperCase()} (${setInfo().id})`;
+
+  function render() {
+    const total = session.total(), best = session.best();
+    $("k-total").textContent = fmtUSD(total, { dash: "$0.00" });
+    $("k-count").textContent = session.items.length;
+    $("k-best").textContent = best ? fmtUSD(usd(best.card, best.variant), { dash: "-" }) : "-";
+    $("k-rest").textContent = best ? fmtUSD(total - (usd(best.card, best.variant) || 0), { dash: "-" }) : "-";
+    $("k-conf").textContent = session.items.length ? (session.items.reduce((a, i) => a + i.conf, 0) / session.items.length * 100).toFixed(1) + "%" : "-";
+    $("st").textContent = selected ? `● LOCKED ${selected.card.name.toUpperCase()}` : "● WAITING";
+
+    $("rows").innerHTML = session.items.map((it, i) => {
+      const p = usd(it.card, it.variant), t = trend(it.card, it.variant);
+      const share = total && p ? (p / total) * 100 : 0;
+      return `<tr data-i="${i}" class="${it === selected ? "sel" : ""}">
+        <td>${String(i + 1).padStart(2, "0")}</td>
+        <td>${it.card.name}${it.variant === "reverse-holofoil" ? '<span class="rh">RH</span>' : ""}</td>
+        <td>${cardNumber(it.card)}</td><td>${it.card.rarity}</td><td>${VARIANT_LABEL[it.variant] || "-"}</td>
+        <td class="num ${it.conf < 0.9 ? "lowc" : ""}">${(it.conf * 100).toFixed(1)}%</td>
+        <td class="num">${fmtUSD(p, { dash: "n/a" })}</td>
+        <td class="num ${t ? (t.pct >= 0 ? "up" : "down") : ""}">${t ? fmtPct(t.pct) : "n/a"}</td>
+        <td><span class="share" style="width:${Math.max(share * 1.6, share ? 2 : 0)}px"></span> ${share ? share.toFixed(1) + "%" : ""}</td></tr>`;
+    }).join("");
+    $("rows").querySelectorAll("tr").forEach((el) => el.onclick = () => { selected = session.items[+el.dataset.i]; render(); });
+
+    const byR = {};
+    session.items.forEach((it) => byR[it.card.rarity] = (byR[it.card.rarity] || 0) + (usd(it.card, it.variant) || 0));
+    const rs = Object.entries(byR).sort((a, b) => b[1] - a[1]);
+    $("stack").innerHTML = rs.map(([r, v], i) => `<div title="${r}" style="width:${total ? (v / total) * 100 : 0}%;background:${RARITY_COLOR[i % RARITY_COLOR.length]}"></div>`).join("");
+    $("legend").innerHTML = rs.map(([r, v], i) => `<span><i style="background:${RARITY_COLOR[i % RARITY_COLOR.length]}"></i>${r} ${fmtUSD(v)}</span>`).join("");
+    renderCur();
+  }
+
+  function renderCur() {
+    const it = selected;
+    if (!it) { $("cur").innerHTML = '<span class="lbl">No card scanned</span>'; return; }
+    const c = it.card, v = it.variant, t = trend(c, v), vs = variantsOf(c);
+    $("cur").innerHTML = `
+      <div class="row"><img src="${cardImg(c, "low")}" alt="">
+        <div><div class="nm">${c.name}</div><div class="lbl">${cardNumber(c)} · ${c.rarity}</div>
+          <div class="big">${fmtUSD(usd(c, v))}</div>
+          <div class="lbl">match <span style="color:var(--ink)">${(it.conf * 100).toFixed(1)}%</span></div>
+          <div class="${t && t.pct >= 0 ? "up" : "down"}" style="margin-top:6px">${t ? sparkline(t.pts, { w: 140, h: 30 }) + " " + fmtPct(t.pct) : ""}</div>
+        </div></div>
+      ${vs.length > 1 ? `<div class="vs">${vs.map((x) => `<span class="${x === v ? "on" : ""}" data-v="${x}">${VARIANT_LABEL[x]} ${fmtUSD(usd(c, x), { dash: "?" })}</span>`).join("")}</div>` : ""}
+      <dl>${metaFacts(c).map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join("")}</dl>
+      <div style="margin-top:8px">${attacksHTML(c)}</div>`;
+    $("cur").querySelectorAll(".vs span").forEach((el) => el.onclick = () => session.setVariant(it, el.dataset.v));
+  }
+
+  $("scan").onclick = () => session.next();
+  $("reset").onclick = () => { selected = null; session.reset(); };
+  bindSpace(() => session.next());
+  startWebcam($("video"));
+  render();
+</script>
+</body>
+</html>
