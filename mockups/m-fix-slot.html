@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup M: Fix from the pack slots</title>
+<link rel="stylesheet" href="e-base.css">
+<link rel="stylesheet" href="correct.css">
+<script src="mock-data.js"></script>
+<script src="mock-correct.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<script src="correct.js"></script>
+<style>
+  .pop { position:fixed; z-index:70; width:560px; background:#151812; border:1px solid var(--amber); box-shadow:0 18px 60px rgba(0,0,0,.75); padding:14px; display:none; }
+  .pop.show { display:block; animation:fade .18s; }
+  .pop.unsure { border-color:var(--down); }
+  .pop::after { content:""; position:absolute; bottom:-8px; left:var(--arrow, 50%); width:14px; height:14px; background:#151812; border-right:1px solid var(--amber); border-bottom:1px solid var(--amber); transform:translateX(-50%) rotate(45deg); }
+  .pop.unsure::after { border-color:var(--down); }
+  .pop .hd { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
+  .pop .hd b { font-size:14px; }
+  .pop .vs2 { display:grid; grid-template-columns:110px 18px 110px 1fr; gap:8px; align-items:center; margin-bottom:12px; }
+  .pop .vs2 img { width:110px; border-radius:5px; display:block; }
+  .pop .vs2 .capshot { width:110px; }
+  .pop .vs2 .eq { text-align:center; color:var(--mute); font:16px var(--mono); }
+  .pop .vs2 .info { font-size:12.5px; color:var(--mute); }
+  .pop .vs2 .info b { color:var(--ink); font-size:14px; }
+  .pop .alts { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px; }
+  .pop .alts .cand { padding:4px; font-size:11px; }
+  .pop .alts .cand .cs, .pop .alts .cand .cp { font-size:9.5px; }
+  .pop .rows { max-height:230px; overflow:auto; border:1px solid var(--line); }
+  .pop .rowc { display:grid; grid-template-columns:34px 1fr auto auto; gap:10px; align-items:center; padding:4px 8px; border-bottom:1px solid var(--line2); cursor:pointer; font-size:13px; width:100%; background:none; color:var(--ink); border-left:0; border-right:0; border-top:0; text-align:left; }
+  .pop .rowc:hover, .pop .rowc.kb { background:#1f2319; }
+  .pop .rowc img { width:34px; border-radius:2px; display:block; }
+  .pop .rowc .s { font:11px var(--mono); color:var(--mute); }
+  .pop .acts { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .pop .acts button { font-size:11.5px; padding:4px 8px; }
+  .pop .acts .dim { margin-left:auto; font-size:11px; }
+  .lbl.sec { margin:10px 0 6px; }
+  .slot .fixhint { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); font:9.5px var(--mono); color:#000; background:var(--down); padding:0 5px; white-space:nowrap; border-radius:2px; }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam" id="cam"></div>
+  <div class="scrim"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="slots-wrap">
+  <div class="slots" id="slots"></div>
+  <div class="totals" id="totals"></div>
+</section>
+<div class="pop" id="pop"></div>
+<script>
+  $("cam").innerHTML = camHTML();
+  let pop = null, query = "", scope = "pack", kb = 0;
+  const unsure = (it) => !it.fixed && (it.conf < 0.9 || it.reprint);
+
+  function openPop(it) { pop = it; query = ""; kb = 0; drawPop(); }
+  function closePop() { pop = null; $("pop").classList.remove("show"); }
+
+  function drawPop() {
+    const it = pop, el = $("pop");
+    const i = UI.session.items.indexOf(it);
+    const slot = $("slots").querySelector(`.slot[data-i="${i}"]`);
+    if (!it || !slot) return closePop();
+    const choices = [...(it.printings || []).map((c) => ({ card: c, note: "same art" })), ...(it.alts || [])].slice(0, 5);
+    const res = query ? searchCards(query, scope) : [];
+    el.className = "pop show " + (unsure(it) ? "unsure" : "");
+    el.innerHTML = `
+      <div class="hd"><b>${it.reprint ? "Which set is this?" : unsure(it) ? `Slot ${i + 1}: only ${(it.conf * 100).toFixed(0)}% sure` : `Slot ${i + 1}`}</b><button class="linkbtn" id="pclose">close <span class="kbd">Esc</span></button></div>
+      <div class="vs2">
+        ${captureHTML(it)}
+        <div class="eq">${it.fixed ? "=" : "?"}</div>
+        <img src="${lowImg(it.card)}" alt="" data-preview="${cardImg(it.card)}">
+        <div class="info"><span class="lbl">camera · match</span><br><b>${esc(it.card.name)}</b><br>${esc(setName(it.card))} · ${esc(numberOf(it.card))}<br>${it.fixed ? (it.fixed === "picked" ? "corrected by you" : "confirmed") : `${(it.conf * 100).toFixed(1)}% sure`}
+          ${it.fixed ? "" : `<br><button id="pok" style="margin-top:6px">✓ it's right <span class="kbd">Enter</span></button>`}
+          ${it.prev ? `<br><button class="linkbtn" id="pundo" style="margin-top:6px">undo correction</button>` : ""}</div>
+      </div>
+      ${it.reprint ? '<p class="dim" style="font-size:12px;margin:0 0 8px">Same art in two sets. The code next to the number (bottom left of the card) says which: PRE or PAR.</p>' : ""}
+      <input class="search" id="pq" placeholder="or search: name, or the number on the card (078, 078/103)" value="${esc(query)}">
+      ${query ? `<div class="chips"><button data-scope="pack" class="${scope === "pack" ? "on" : ""}">this pack's set</button><button data-scope="all" class="${scope === "all" ? "on" : ""}">all sets</button></div>
+        <div class="rows">${res.map((c, j) => `<button class="rowc ${j === kb ? "kb" : ""}" data-id="${c.id}" data-preview="${cardImg(c)}"><img src="${lowImg(c)}" alt=""><span><b>${esc(c.name)}</b><br><span class="s">${esc(setName(c))}</span></span><span class="s">${esc(numberOf(c))}</span><span class="s">${fmtUSD(usd(c, defaultVariant(c)), { dash: "" })}</span></button>`).join("") || '<div class="dim" style="padding:8px">No matches.</div>'}</div>`
+        : `<div class="lbl sec">${it.reprint ? "Pick the set" : "Or one of these"}</div><div class="alts">${choices.map((x, j) => candTile(x.card, { p: x.p, key: j + 1, note: x.note })).join("")}</div>`}
+      <div class="acts">
+        <button id="prescan" data-tip="Drop this result and hold the card up again">rescan <span class="kbd">R</span></button>
+        <button id="premove" data-tip="Not a card from this pack">remove <span class="kbd">Del</span></button>
+        <span class="dim">picks are saved as labelled captures</span>
+      </div>`;
+    // place above the slot
+    const r = slot.getBoundingClientRect(), w = el.offsetWidth;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+    el.style.left = left + "px";
+    el.style.top = r.top - el.offsetHeight - 14 + "px";
+    el.style.setProperty("--arrow", r.left + r.width / 2 - left + "px");
+    const on = (id, fn) => { const b = el.querySelector("#" + id); if (b) b.onclick = fn; };
+    on("pclose", closePop);
+    on("pok", () => { closePop(); CORR.confirm(it); });
+    on("pundo", () => { CORR.undo(it); drawPop(); });
+    on("prescan", () => { closePop(); CORR.rescan(it); });
+    on("premove", () => { closePop(); CORR.remove(it); });
+    el.querySelectorAll(".cand, .rowc").forEach((b) => b.onclick = () => { closePop(); CORR.choose(it, anyCard(b.dataset.id)); });
+    el.querySelectorAll("[data-scope]").forEach((b) => b.onclick = () => { scope = b.dataset.scope; drawPop(); $("pq").focus(); });
+    const q = $("pq");
+    q.oninput = () => { query = q.value; kb = 0; const pos = q.selectionStart; drawPop(); const n = $("pq"); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+
+  function render(animate) {
+    renderRevealFix($("reveal"), animate, (it) => it.fixed ? "" : unsure(it) ? `<div class="wrongline" style="margin:10px 0 2px;font:12px var(--mono);color:var(--down)">Uncertain: check it in the slot below.</div>` : "");
+    $("stage").classList.toggle("hit", $("reveal").classList.contains("hit"));
+    renderSlotsFix($("slots"), animate, (it) => { UI.select(it); openPop(it); });
+    UI.session.items.forEach((it, i) => {
+      if (unsure(it)) $("slots").querySelector(`.slot[data-i="${i}"] .art`)?.insertAdjacentHTML("beforeend", '<span class="fixhint">check</span>');
+    });
+    // a new uncertain scan opens its popover straight away
+    if (animate && UI.lastAdded && unsure(UI.lastAdded)) setTimeout(() => openPop(UI.lastAdded), 650);
+    else if (animate && pop) closePop();
+    else if (pop) drawPop();
+    const st = packStats(UI.session);
+    $("totals").innerHTML = `
+      <div data-tip="${esc(TIPS.total)}"><div class="lbl">Pack value</div><div class="big">${fmtUSD(st.total, { dash: "$0.00" })}</div></div>
+      <div data-tip="${esc(TIPS.rest)}"><div class="lbl">Without best pull</div><div class="mono" style="font-size:17px;font-weight:700">${st.best ? fmtUSD(st.rest) : "-"}</div></div>
+      <div class="dim" style="font-size:12px">Click any slot to check or fix it. Uncertain scans open the check by themselves; the next scan closes it.</div>`;
+  }
+
+  bootFix({ label: "Mockup M", render });
+  addEventListener("resize", () => pop && drawPop());
+  document.addEventListener("mousedown", (e) => { if (pop && !e.target.closest(".pop, .slot")) closePop(); });
+
+  document.addEventListener("keydown", (e) => {
+    if (!pop || e.ctrlKey || e.metaKey) return;
+    const typing = e.target.tagName === "INPUT", it = pop;
+    if (e.key === "Escape") { if (typing && query) { query = ""; drawPop(); } else closePop(); return; }
+    if (typing) {
+      const rows = $("pop").querySelectorAll(".rowc");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); kb = Math.max(0, Math.min(rows.length - 1, kb + (e.key === "ArrowDown" ? 1 : -1))); drawPop(); $("pq").focus(); }
+      else if (e.key === "Enter" && rows[kb]) { closePop(); CORR.choose(it, anyCard(rows[kb].dataset.id)); }
+      return;
+    }
+    const choices = [...(it.printings || []), ...(it.alts || []).map((a) => a.card)].slice(0, 5);
+    if (/^[1-5]$/.test(e.key) && choices[+e.key - 1]) { closePop(); CORR.choose(it, choices[+e.key - 1]); }
+    else if (e.key === "Enter" && !it.fixed) { closePop(); CORR.confirm(it); }
+    else if (e.key === "r" || e.key === "R") { closePop(); CORR.rescan(it); }
+    else if (e.key === "Delete") { closePop(); CORR.remove(it); }
+    else if (e.key === "/") { e.preventDefault(); $("pq").focus(); }
+  });
+</script>
+</body>
+</html>

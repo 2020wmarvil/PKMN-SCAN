@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup K: Fix inline</title>
+<link rel="stylesheet" href="e-base.css">
+<link rel="stylesheet" href="correct.css">
+<script src="mock-data.js"></script>
+<script src="mock-correct.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<script src="correct.js"></script>
+<style>
+  .fixbox { border:1px solid var(--line); background:rgba(18,20,16,.92); padding:10px 12px; margin:12px 0 4px; }
+  .fixbox.unsure { border-color:var(--down); }
+  .fixbox .hd { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; }
+  .fixbox .hd b { font-size:13.5px; }
+  .fixbox .row { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+  .fixbox .row.results { max-height:300px; overflow:auto; }
+  .fixbox .row .cand { padding:4px; font-size:11px; }
+  .fixbox .row .cand .cs, .fixbox .row .cand .cp { font-size:9.5px; }
+  .fixbox .acts { display:flex; gap:12px; margin-top:8px; align-items:center; flex-wrap:wrap; }
+  .fixbox .acts button { font-size:11.5px; padding:4px 8px; }
+  .fixbox .seen { display:grid; grid-template-columns:62px 1fr; gap:10px; align-items:center; margin-bottom:8px; font-size:12px; color:var(--mute); }
+  .wrongline { margin:8px 0 2px; font:12px var(--mono); color:var(--mute); }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam" id="cam"></div>
+  <div class="scrim"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="slots-wrap">
+  <div class="slots" id="slots"></div>
+  <div class="totals" id="totals"></div>
+</section>
+<script>
+  $("cam").innerHTML = camHTML();
+  let open = null, query = "", scope = "pack";
+
+  // The strip opens by itself when the scanner isn't sure; W opens it on any card.
+  const unsure = (it) => !it.fixed && (it.conf < 0.9 || it.reprint);
+  function choices(it) {
+    // reprints first (same art, other sets), then the next-best guesses
+    return [...(it.printings || []).map((c) => ({ card: c, note: "same art" })), ...(it.alts || [])].slice(0, 4);
+  }
+
+  function fixHTML(it) {
+    const isOpen = open === it || unsure(it);
+    if (!isOpen) return `<div class="wrongline">${it.fixed ? `<button class="linkbtn" id="undo">undo correction</button> · ` : ""}<button class="linkbtn" id="openfix">wrong card?</button> <span class="kbd">W</span></div>`;
+    const list = query ? searchCards(query, scope).slice(0, 12) : choices(it);
+    const head = it.reprint ? `<b>Same art in ${it.printings.length + 1} sets. Which one is it?</b>`
+      : unsure(it) ? `<b>Not sure about this one. Is it one of these?</b>` : `<b>Pick the right card</b>`;
+    return `<div class="fixbox ${unsure(it) ? "unsure" : ""}">
+      <div class="hd">${head}${unsure(it) ? "" : `<button class="linkbtn" id="closefix">close</button>`}</div>
+      <div class="seen">${captureHTML(it)}<span>${it.reprint ? "The set code is too blurry to read. The code next to the number (bottom left of your card) tells them apart: <b>PRE</b> or <b>PAR</b>."
+        : "What the camera saw. Hover a guess to see it large."}</span></div>
+      <input class="search" id="q" placeholder="search a name or number (078)" value="${esc(query)}">
+      ${query ? `<div class="chips"><button data-scope="pack" class="${scope === "pack" ? "on" : ""}">this pack's set</button><button data-scope="all" class="${scope === "all" ? "on" : ""}">all sets</button><span class="dim" style="font:11px var(--mono);align-self:center">${list.length} found</span></div>` : '<div style="height:8px"></div>'}
+      <div class="row ${query ? "results" : ""}">${list.map((x, i) => candTile(x.card || x, { p: x.p, key: !query && i < 4 ? i + 1 : null, note: x.note })).join("") || '<span class="dim">No matches.</span>'}</div>
+      <div class="acts">
+        ${it.fixed ? "" : `<button id="ok" data-tip="The scanner got it right">✓ it's right <span class="kbd">Enter</span></button>`}
+        <button id="rescan" data-tip="Drop this result and hold the card up again">rescan <span class="kbd">R</span></button>
+        <button id="remove" data-tip="Not a card from this pack (code card, energy, ad...)">remove <span class="kbd">Del</span></button>
+      </div>
+    </div>`;
+  }
+
+  function bindFix(side, it) {
+    const on = (id, fn) => { const el = side.querySelector("#" + id); if (el) el.onclick = fn; };
+    on("openfix", () => { open = it; query = ""; UI.refresh(); side.querySelector("#q")?.focus(); });
+    on("closefix", () => { open = null; query = ""; UI.refresh(); });
+    on("undo", () => CORR.undo(it));
+    on("ok", () => { open = null; CORR.confirm(it); });
+    on("rescan", () => { open = null; CORR.rescan(it); });
+    on("remove", () => { open = null; CORR.remove(it); });
+    side.querySelectorAll(".cand").forEach((b) => b.onclick = () => { open = null; query = ""; CORR.choose(it, anyCard(b.dataset.id)); });
+    side.querySelectorAll("[data-scope]").forEach((b) => b.onclick = () => { scope = b.dataset.scope; UI.refresh(); });
+    const q = side.querySelector("#q");
+    if (q) q.oninput = () => { query = q.value; const pos = q.selectionStart; UI.refresh(); const n = $("q"); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+
+  function render(animate) {
+    const side = renderRevealFix($("reveal"), animate, fixHTML);
+    if (side) bindFix(side, UI.selected);
+    $("stage").classList.toggle("hit", $("reveal").classList.contains("hit"));
+    renderSlotsFix($("slots"), animate, (it) => { open = null; query = ""; UI.select(it); });
+    const st = packStats(UI.session);
+    const fixed = UI.session.items.filter((i) => i.fixed === "picked").length;
+    $("totals").innerHTML = `
+      <div data-tip="${esc(TIPS.total)}"><div class="lbl">Pack value</div><div class="big">${fmtUSD(st.total, { dash: "$0.00" })}</div></div>
+      <div data-tip="${esc(TIPS.rest)}"><div class="lbl">Without best pull</div><div class="mono" style="font-size:17px;font-weight:700">${st.best ? fmtUSD(st.rest) : "-"}</div></div>
+      <div><div class="lbl">Corrections</div><div class="mono">${fixed ? `${fixed} card${fixed > 1 ? "s" : ""} fixed by you` : "none"}</div></div>
+      <div class="dim" style="font-size:12px">Uncertain matches open a "Not sure" strip on the card. <span class="kbd">W</span> opens it on any card.</div>`;
+  }
+
+  bootFix({ label: "Mockup K", render });
+
+  document.addEventListener("keydown", (e) => {
+    const it = UI.selected;
+    if (!it || e.ctrlKey || e.metaKey) return;
+    const typing = e.target.tagName === "INPUT";
+    if (typing && e.key === "Escape") { query = ""; open = null; UI.refresh(); return; }
+    if (typing) return;
+    if (e.key === "w" || e.key === "W") { open = open === it ? null : it; query = ""; UI.refresh(); if (open) $("q")?.focus(); e.preventDefault(); }
+    else if (open === it || unsure(it)) {
+      const list = choices(it);
+      if (/^[1-4]$/.test(e.key) && list[+e.key - 1]) { open = null; CORR.choose(it, list[+e.key - 1].card); }
+      else if (e.key === "Enter" && !it.fixed) { open = null; CORR.confirm(it); }
+      else if (e.key === "r" || e.key === "R") { open = null; CORR.rescan(it); }
+      else if (e.key === "Delete") { open = null; CORR.remove(it); }
+      else if (e.key === "/") { e.preventDefault(); $("q")?.focus(); }
+    }
+  });
+</script>
+</body>
+</html>

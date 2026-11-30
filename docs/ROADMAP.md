@@ -31,4 +31,5 @@ Code in `server/scanner/ident/` (`augment.py`, `model.py`, `train.py`, `index.py
 ## Phase 5: The real UI (mockup I)
 - Port mockup I to Vite + TypeScript, wired to the server over WebSocket.
 - Live webcam, reveal on lock, 10 pack slots, KPIs, tooltips, summary screen, variant correction.
+- Correcting a wrong match (design from mockups K-M), saving corrections as labelled captures.
 - Session history saved to SQLite.
