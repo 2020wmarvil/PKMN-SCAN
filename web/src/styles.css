@@ -104,8 +104,10 @@ body { display:grid; grid-template-rows:62px 1fr 236px; }
 
 /* Slots */
 .slots-wrap { border-top:1px solid var(--line); background:var(--panel); display:grid; grid-template-columns:1fr 280px; min-height:0; }
-.slots { display:grid; grid-template-columns:repeat(10, 1fr); gap:12px; padding:16px 18px; align-items:start; overflow:auto; }
-.slot { position:relative; cursor:pointer; }
+/* Cards are sized to the bar's height (236px - padding - price/meta lines), never by
+   width, so the slots never overflow or scroll on wide screens. */
+.slots { --art-h:146px; display:grid; grid-template-columns:repeat(10, minmax(0, 1fr)); gap:12px; padding:16px 18px; align-items:start; overflow:hidden; min-height:0; }
+.slot { position:relative; cursor:pointer; width:min(100%, calc(var(--art-h) * 63 / 88)); justify-self:center; }
 .slot .art { aspect-ratio:63/88; border-radius:6px; overflow:hidden; background:#181b15; border:1px dashed #2d3228; display:flex; align-items:center; justify-content:center; color:#3c4135; font:700 20px var(--mono); transition:transform .15s; }
 .slot.filled .art { border:0; box-shadow:0 4px 14px rgba(0,0,0,.55); }
 .slot.filled:hover .art { transform:translateY(-4px); }
