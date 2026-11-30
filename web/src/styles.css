@@ -90,7 +90,8 @@ video { visibility:hidden; } video.live { visibility:visible; }
 .cam-ph { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:10px; font:11px var(--mono); color:#4a4f42; }
 
 /* ---- Layout (mockup I) ---- */
-body { display:grid; grid-template-rows:62px 1fr 236px; }
+/* The pack bar is as tall as its cards need (sized by width, as in the mockup); the camera stage takes the rest. */
+body { display:grid; grid-template-rows:62px minmax(0, 1fr) auto; }
 .stage { position:relative; min-height:0; overflow:hidden; background:#151712; }
 .cam { position:absolute; inset:0; }
 .cam video, .cam canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
@@ -104,10 +105,8 @@ body { display:grid; grid-template-rows:62px 1fr 236px; }
 
 /* Slots */
 .slots-wrap { border-top:1px solid var(--line); background:var(--panel); display:grid; grid-template-columns:1fr 280px; min-height:0; }
-/* Cards are sized to the bar's height (236px - padding - price/meta lines), never by
-   width, so the slots never overflow or scroll on wide screens. */
-.slots { --art-h:146px; display:grid; grid-template-columns:repeat(10, minmax(0, 1fr)); gap:12px; padding:16px 18px; align-items:start; overflow:hidden; min-height:0; }
-.slot { position:relative; cursor:pointer; width:min(100%, calc(var(--art-h) * 63 / 88)); justify-self:center; }
+.slots { display:grid; grid-template-columns:repeat(10, minmax(0, 1fr)); gap:12px; padding:16px 18px; align-items:start; }
+.slot { position:relative; cursor:pointer; }
 .slot .art { aspect-ratio:63/88; border-radius:6px; overflow:hidden; background:#181b15; border:1px dashed #2d3228; display:flex; align-items:center; justify-content:center; color:#3c4135; font:700 20px var(--mono); transition:transform .15s; }
 .slot.filled .art { border:0; box-shadow:0 4px 14px rgba(0,0,0,.55); }
 .slot.filled:hover .art { transform:translateY(-4px); }
