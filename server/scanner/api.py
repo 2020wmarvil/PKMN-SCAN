@@ -32,6 +32,10 @@ async def lifespan(app: FastAPI):
     if sam_detect.available() and config.PRELOAD_MODELS:
         # Load MobileSAM in the background so the first scan doesn't stall.
         threading.Thread(target=sam_detect.shared()._predictor, daemon=True).start()
+        from .ident import identify
+
+        if identify.shared().ready():
+            threading.Thread(target=identify.shared().load, daemon=True).start()
     yield
     await app.state.tcgdex.aclose()
 

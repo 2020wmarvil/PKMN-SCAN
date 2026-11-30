@@ -16,11 +16,12 @@ Code in `server/scanner/vision/` (`sam_detect.py`, `detect.py`, `tracker.py`, `s
 - Debug page showing the raw frame, detected corners and the warped card.
 - Verified live on the face cam with real hand-held cards.
 
-## Phase 3: Identify the card
-- Build an embedding index of all card images on the GPU (CLIP or DINOv2, pick by testing).
-- Nearest-neighbour match on the warped card, confidence from the score gap.
-- OCR of the bottom-left collector number to break ties between reprints and similar art.
-- Accuracy check against a handful of your real cards.
+## Phase 3: Identify the card (built, testing on more real cards pending)
+Code in `server/scanner/ident/` (`augment.py`, `model.py`, `train.py`, `index.py`, `identify.py`).
+- DINOv2-small fine-tuned on the cached scans with simulated webcam damage; embedding index of every scan.
+- Nearest-neighbour match on the flattened card (both orientations), confidence from the softmax over neighbours.
+- Reprints with identical art: the pack's set (learned from the other cards in the pack), then the set code / number strip.
+- Accuracy check against more real cards (a full pack or two, recorded).
 
 ## Phase 4: Detect the variant
 - Use the price list to know which variants exist.

@@ -11,7 +11,7 @@
 - SQLite for the card/price cache and session history.
 
 ## Identification
-Hybrid: detect card corners, warp flat, embedding nearest-neighbour search against an index built from TCGdex card images, then OCR the bottom-left collector number to pick the exact printing among reprints. UI shows the best match and a confidence %.
+Detect the card, warp it flat, find the nearest card scan in an embedding index, then pick the exact printing among reprints with identical art. UI shows the best match and a confidence %. Details in "Card identification (phase 3)" below. OCR of the collector number was the original tiebreak plan, but on real captures the number is unreadable (see below).
 
 ## Card detection (phase 2)
 - The browser owns the webcam (Windows usually allows only one app on the C920) and streams JPEG frames over a WebSocket; one reply per frame gives natural backpressure.
@@ -39,7 +39,17 @@ Hybrid: detect card corners, warp flat, embedding nearest-neighbour search again
 - Speed on the RTX 3080: ~55-60 ms per frame (SAM gets a 960 px copy; corners are refined on the full-res frame). The classic detector stays as a fallback when PyTorch isn't installed, and for full-frame search.
 - Sharpness threshold measured on real cards: ~14 when held still, ~5 when motion-blurred, so the default is 8.
 - The model (40 MB) downloads to `data/models/` on first use and is preloaded when the server starts.
-- PyTorch 2.11 (CUDA 12.8 build) and Ultralytics are now dependencies; both are needed again in phase 3 for the matching index. Ultralytics is AGPL-3.0, which is fine for this open, personal project.
+- PyTorch 2.11 (CUDA 12.8 build) and Ultralytics are now dependencies; PyTorch is needed again in phase 3 for the matching model (plus timm for DINOv2). Ultralytics is AGPL-3.0, which is fine for this open, personal project.
+
+## Card identification (phase 3)
+- **Off-the-shelf embeddings aren't good enough.** On 400 TCGdex scans damaged to look like webcam captures (misaligned corners, blur, washed-out colour, colour cast, glare), the right art was the top match for DINOv2-small 41%, DINOv2-base 47%, CLIP ViT-B/16 64%. A plain comparison of blurred 24x34 thumbnails did better (88%): once the card is flattened, layout matters more than "meaning".
+- **Fine-tuned DINOv2-small** (`vit_small_patch14_dinov2`, 224x308 input, 256-d unit embedding from CLS + mean patch token). Each step damages a batch of scans on the GPU (`augment.py`: misaligned warp, background in the rounded corners, foil rainbow, glare, fingers on an edge, washed-out exposure, white balance, anisotropic blur, resolution loss, noise) and a contrastive loss makes each damaged copy pick its own clean scan from the batch. 12 epochs, about 6 minutes on the 3080. A classification loss (CosFace, one class per card) collapsed: one image per class, 4,653 classes.
+- Result: right art on **98.6%** of 1,000 damaged scans (seed separate from training), 99.3% in the top 5, and 4/4 real captures. About 8 ms per card. Upside-down cards are matched by also trying the capture turned 180 degrees.
+- **Reprints with identical art** (436 scans, e.g. Professor's Research, Rescue Board, Turo's Scenario in sv04 and sv08.5): they form one "art group" (thumbnail correlation > 0.95) and share a class in training. The printing is chosen by:
+  1. **The pack's set.** Every card in a booster pack comes from one set, so the session counts the sets of confident matches (that didn't rely on this rule), and a reprint resolves to that set. "New pack" resets it.
+  2. **The set code / number strip** at the bottom left, compared by normalised correlation (blurred, searched over ±5% shifts for warp error). On real captures the right printing wins, but by only 1-2%, and on a blurry capture every printing scores the same. So the strip only counts when it matches well (score 0.6-0.85 maps to no-to-full weight), otherwise the result is labelled a guess.
+- **OCR dropped as the tiebreak**: the C920 focuses on the face, and the collector number in a capture is a smudge (readable on 1 of 4 test captures). Manual focus at card distance (debug page) might change that.
+- Real captures so far (Prismatic Evolutions: Rescue Board, Turo's Scenario, Professor's Research (Sycamore), Roto-Stick): 4/4 exact printing.
 
 ## Variants (normal / reverse holo / holo)
 Must be detected, not guessed.
