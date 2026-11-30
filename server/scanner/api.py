@@ -7,21 +7,29 @@ from __future__ import annotations
 
 import asyncio
 import json
+import mimetypes
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
-from . import config, db
+from . import config, db, packs
 from .pricing import price_summary
 from .tcgdex import NotFound, TCGdex, TCGdexError
 from .vision import sam_detect
-from .vision.session import ScanSession
+from .vision.session import ScanSession, card_info
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+APP_DIR = STATIC_DIR / "app"  # the built UI (web/, `npm run build`)
+# Windows can map .js to text/plain in the registry, and browsers refuse module
+# scripts served that way.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 
 
 @asynccontextmanager
@@ -67,7 +75,7 @@ def sets():
 
 
 @app.get("/api/search")
-def search(q: str = Query(min_length=2), limit: int = Query(25, le=100)):
+def search(q: str = Query(min_length=1), limit: int = Query(25, le=100)):
     conn = db.connect()
     try:
         return db.search_cards(conn, q, limit)
@@ -117,6 +125,22 @@ async def card(card_id: str, refresh: bool = False):
         conn.close()
 
 
+@app.get("/api/cards/{card_id}/info")
+async def card_details(card_id: str, refresh: bool = False):
+    """The same card summary a scan returns (see session.card_info). With refresh,
+    prices older than PRICE_MAX_AGE_HOURS are re-fetched first."""
+    if refresh:
+        try:
+            await card(card_id)
+        except HTTPException as e:
+            if e.status_code == 404:
+                raise
+    info = card_info(card_id)
+    if info is None:
+        raise HTTPException(404, f"Unknown card {card_id}")
+    return info
+
+
 @app.get("/api/cards/{card_id}/image")
 def card_image(card_id: str):
     conn = db.connect()
@@ -132,11 +156,130 @@ def card_image(card_id: str):
     return FileResponse(path, media_type="image/png" if path.suffix == ".png" else "image/webp")
 
 
-# ---------------------------------------------------------------- scanning
+# ---------------------------------------------------------------- packs
+
+class PullIn(BaseModel):
+    card_id: str
+    variant: str | None = None
+    confidence: float | None = None
+    scan_id: str | None = None
+
+
+class PullEdit(BaseModel):
+    card_id: str | None = None
+    variant: str | None = None
+    variant_by_user: bool = True  # False when the UI re-guesses it after a card change
+
+
+class FinishIn(BaseModel):
+    total_usd: float | None = None
+
+
+def _db():
+    return db.connect()
+
+
+@app.get("/api/packs")
+def list_packs(limit: int = Query(50, le=500)):
+    conn = _db()
+    try:
+        return packs.list_packs(conn, limit)
+    finally:
+        conn.close()
+
+
+@app.post("/api/packs")
+def new_pack():
+    conn = _db()
+    try:
+        return packs.new_pack(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/api/packs/latest")
+def latest_pack():
+    conn = _db()
+    try:
+        return packs.latest_pack(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/api/packs/{pack_id}")
+def get_pack(pack_id: int):
+    conn = _db()
+    try:
+        p = packs.get_pack(conn, pack_id)
+    finally:
+        conn.close()
+    if not p:
+        raise HTTPException(404, "No such pack")
+    return p
+
+
+@app.post("/api/packs/{pack_id}/finish")
+def finish_pack(pack_id: int, body: FinishIn):
+    conn = _db()
+    try:
+        p = packs.finish_pack(conn, pack_id, body.total_usd)
+    finally:
+        conn.close()
+    if not p:
+        raise HTTPException(404, "No such pack")
+    return p
+
+
+@app.post("/api/packs/{pack_id}/pulls")
+def add_pull(pack_id: int, body: PullIn):
+    conn = _db()
+    try:
+        if not packs.get_pack(conn, pack_id):
+            raise HTTPException(404, "No such pack")
+        return packs.add_pull(conn, pack_id, body.card_id, body.variant, body.confidence, body.scan_id)
+    finally:
+        conn.close()
+
+
+@app.patch("/api/pulls/{pull_id}")
+def edit_pull(pull_id: int, body: PullEdit):
+    conn = _db()
+    try:
+        p = packs.update_pull(conn, pull_id, card_id=body.card_id, variant=body.variant,
+                              variant_set="variant" in body.model_fields_set, by_user=body.variant_by_user)
+    finally:
+        conn.close()
+    if not p:
+        raise HTTPException(404, "No such pull")
+    return p
+
+
+@app.delete("/api/pulls/{pull_id}")
+def delete_pull(pull_id: int):
+    conn = _db()
+    try:
+        if not packs.delete_pull(conn, pull_id):
+            raise HTTPException(404, "No such pull")
+    finally:
+        conn.close()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- pages
 
 @app.get("/", include_in_schema=False)
 def root():
-    return RedirectResponse("/debug")
+    if (APP_DIR / "index.html").exists():
+        return FileResponse(APP_DIR / "index.html")
+    return HTMLResponse(
+        "<p style='font-family:sans-serif'>The UI isn't built yet: run <code>npm install</code> and "
+        "<code>npm run build</code> in <code>web/</code>, or <code>npm run dev</code> for the dev server. "
+        "<a href='/debug'>Debug page</a></p>"
+    )
+
+
+# check_dir=False: the UI can be built while the server is running
+app.mount("/assets", StaticFiles(directory=APP_DIR / "assets", check_dir=False), name="assets")
 
 
 @app.get("/debug", include_in_schema=False)

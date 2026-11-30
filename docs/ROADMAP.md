@@ -23,7 +23,8 @@ Code in `server/scanner/ident/` (`augment.py`, `model.py`, `train.py`, `index.py
 - Reprints with identical art: the pack's set (learned from the other cards in the pack), then the set code / number strip.
 - Accuracy check against more real cards (a full pack or two, recorded).
 
-## Phase 4: The real UI (mockup I)
+## Phase 4: The real UI (mockup I) (built, testing with real packs pending)
+Code in `web/` (Vite + TypeScript, no framework) and `server/scanner/packs.py`.
 - Port mockup I to Vite + TypeScript, wired to the server over WebSocket.
 - Live webcam, reveal on lock, 10 pack slots, KPIs, tooltips, summary screen.
 - Variant without detection: the price list says which variants exist; default to the most likely one and let the user switch it with one click (mockup I's variant switch).
