@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup N: Replace by search</title>
+<link rel="stylesheet" href="e-base.css">
+<link rel="stylesheet" href="correct.css">
+<script src="mock-data.js"></script>
+<script src="mock-correct.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<script src="correct.js"></script>
+<style>
+  /* The revealed card, with a replace button that only shows on hover */
+  .cardwrap { position:relative; height:100%; max-height:520px; aspect-ratio:63/88; flex:none; }
+  .cardwrap .card { width:100%; height:100%; max-height:none; display:block; }
+  .cardwrap .rep { position:absolute; top:12px; right:12px; opacity:0; transition:opacity .15s; background:rgba(11,12,10,.85); border-color:var(--amber); color:var(--amber); }
+  .cardwrap:hover .rep { opacity:1; }
+
+  /* Search sits on top of the card, same size */
+  .finder { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; background:#121410; border:1px solid var(--amber); border-radius:10px; box-shadow:0 20px 60px rgba(0,0,0,.7); padding:12px; animation:fade .15s; }
+  .finder .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .finder .list { flex:1; overflow:auto; margin-top:8px; border-top:1px solid var(--line); }
+  .finder .r { display:grid; grid-template-columns:40px 1fr auto; gap:10px; align-items:center; width:100%; padding:5px 4px; background:none; border:0; border-bottom:1px solid var(--line2); color:var(--ink); text-align:left; font:13px var(--sans); cursor:pointer; }
+  .finder .r:hover, .finder .r.kb { background:#1f2319; }
+  .finder .r img { width:40px; border-radius:2px; display:block; }
+  .finder .r .s { font:11px var(--mono); color:var(--mute); }
+  .finder .empty { color:var(--mute); font:12px var(--mono); padding:14px 4px; }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam" id="cam"></div>
+  <div class="scrim"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="slots-wrap">
+  <div class="slots" id="slots"></div>
+  <div class="totals" id="totals"></div>
+</section>
+<script>
+  $("cam").innerHTML = camHTML();
+  let finding = false, query = "", kb = 0;
+
+  function render(animate) {
+    const side = renderRevealFix($("reveal"), animate);
+    $("stage").classList.toggle("hit", $("reveal").classList.contains("hit"));
+    const img = $("reveal").querySelector("img.card");
+    if (img && !img.parentElement.classList.contains("cardwrap")) {
+      const wrap = document.createElement("div");
+      wrap.className = "cardwrap";
+      img.replaceWith(wrap);
+      wrap.append(img);
+      wrap.insertAdjacentHTML("beforeend", '<button class="rep" id="rep" data-tip="Wrong card? Replace it with any card.">replace</button>');
+      $("rep").onclick = openFinder;
+    }
+    if (finding) drawFinder();
+    renderSlotsFix($("slots"), animate, (it) => { closeFinder(); UI.select(it); });
+    const st = packStats(UI.session);
+    $("totals").innerHTML = `
+      <div data-tip="${esc(TIPS.total)}"><div class="lbl">Pack value</div><div class="big">${fmtUSD(st.total, { dash: "$0.00" })}</div></div>
+      <div data-tip="${esc(TIPS.rest)}"><div class="lbl">Without best pull</div><div class="mono" style="font-size:17px;font-weight:700">${st.best ? fmtUSD(st.rest) : "-"}</div></div>
+      <div><div class="lbl" data-tip="How the pack's value splits across rarities.">Value by rarity</div>${st.n ? rarityStack(UI.session) : '<div class="legend">-</div>'}</div>`;
+  }
+
+  function openFinder() { finding = true; query = ""; kb = 0; drawFinder(); }
+  function closeFinder() { finding = false; document.querySelector(".finder")?.remove(); }
+
+  function drawFinder() {
+    const wrap = document.querySelector(".cardwrap");
+    if (!wrap) return;
+    let f = wrap.querySelector(".finder");
+    if (!f) {
+      wrap.insertAdjacentHTML("beforeend", `<div class="finder">
+        <div class="hd"><span class="lbl">Replace with</span><button class="linkbtn" id="fclose">close <span class="kbd">Esc</span></button></div>
+        <input class="search" id="fq" placeholder="card name or number (e.g. eevee, 078)" autocomplete="off">
+        <div class="list" id="flist"></div></div>`);
+      f = wrap.querySelector(".finder");
+      $("fclose").onclick = closeFinder;
+      $("fq").oninput = (e) => { query = e.target.value; kb = 0; drawList(); };
+      $("fq").focus();
+    }
+    drawList();
+  }
+
+  function drawList() {
+    const res = query.trim() ? searchCards(query, "all") : [];
+    $("flist").innerHTML = !query.trim() ? '<div class="empty">Type to search every card.</div>'
+      : res.map((c, i) => `<button class="r ${i === kb ? "kb" : ""}" data-id="${c.id}" data-preview="${cardImg(c)}"><img src="${lowImg(c)}" alt="" loading="lazy"><span><b>${esc(c.name)}</b><br><span class="s">${esc(setName(c))}</span></span><span class="s">${esc(numberOf(c))}</span></button>`).join("")
+        || '<div class="empty">No cards found.</div>';
+    $("flist").querySelectorAll(".r").forEach((b) => b.onclick = () => replaceWith(b.dataset.id));
+    $("flist").querySelector(".kb")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function replaceWith(id) {
+    const it = UI.selected, card = anyCard(id);
+    closeFinder();
+    if (!it || card.id === it.card.id) return;
+    it.card = card; it.variant = defaultVariant(card); it.conf = 1; it.fixed = "picked";
+    document.querySelector(".preview").style.display = "none";
+    UI.refresh(true);
+  }
+
+  bootFix({ label: "Mockup N", render });
+  document.querySelector('.actions button[data-tip^="Adds Turo"]')?.remove(); // no reprint demo here
+
+  document.addEventListener("keydown", (e) => {
+    if (!finding) return;
+    const n = $("flist")?.querySelectorAll(".r").length || 0;
+    if (e.key === "Escape") closeFinder();
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); kb = Math.max(0, Math.min(n - 1, kb + (e.key === "ArrowDown" ? 1 : -1))); drawList(); }
+    else if (e.key === "Enter" && n) { e.preventDefault(); replaceWith($("flist").querySelectorAll(".r")[kb].dataset.id); }
+  });
+</script>
+</body>
+</html>
