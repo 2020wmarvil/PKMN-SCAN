@@ -104,7 +104,7 @@
       <div class="row">
         <span class="lbl">detector</span>
         <select id="detector"><option value="sam">SAM (AI)</option><option value="classic">classic edges</option></select>
-        <label><input type="checkbox" id="use-target" checked> only search the target box</label>
+        <label><input type="checkbox" id="use-target"> only search a target box</label>
         <label><input type="checkbox" id="mirror" checked> mirror preview</label>
         <button id="record">● record frames</button><span id="rec-info" class="hint"></span>
       </div>
@@ -125,7 +125,7 @@
         <span class="lbl">jpeg</span>
         <select id="quality"><option>0.7</option><option selected>0.85</option><option>0.95</option></select>
       </div>
-      <p class="hint">The first frame with SAM takes a few seconds while the model loads. Hold a card inside the target box. Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
+      <p class="hint">The first frame with SAM takes a few seconds while the model loads. Hold a card up anywhere in view (or turn on the target box). Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
     </div>
   </aside>
 </main>
@@ -211,10 +211,10 @@ function onFrame(m) {
   frames.push(now); while (frames[0] < now - 1000) frames.shift();
   $("fps").textContent = frames.length;
   $("rtt").textContent = Math.round(now - sentAt) + "ms";
-  window.__perf.push({ t: now, loop: now - grabAt, encode: encodeMs, rtt: now - sentAt, proc: m.proc_ms, timing: m.timing, state: m.state, det: !!m.detection, size: m.frame_size, sharp: m.sharpness, steady: m.steady, lock: m.lock ? { seq: m.lock.seq, id: m.lock.match?.card_id, ms: m.lock.match?.ms } : null });
+  window.__perf.push({ t: now, loop: now - grabAt, encode: encodeMs, rtt: now - sentAt, proc: m.proc_ms, timing: m.timing, state: m.state, mode: m.mode, det: !!m.detection, size: m.frame_size, sharp: m.sharpness, steady: m.steady, lock: m.lock ? { seq: m.lock.seq, id: m.lock.match?.card_id, ms: m.lock.match?.ms } : null });
   if (window.__perf.length > 3000) window.__perf.shift();
   $("proc").textContent = m.proc_ms + "ms";
-  $("state").textContent = m.state; $("state").className = "state-" + m.state;
+  $("state").textContent = m.state + (m.mode ? ` (${m.mode})` : ""); $("state").className = "state-" + m.state;
   const d = m.detection;
   $("d-method").textContent = d ? d.method : (m.detector ?? "-");
   $("d-refined").textContent = d ? (d.refined ? "yes" : "no") : "-";
@@ -257,7 +257,7 @@ function drawOverlay(m) {
   octx.clearRect(0, 0, r.width, r.height);
   const [fw, fh] = m.frame_size;
   const s = Math.min(r.width / fw, r.height / fh), ox = (r.width - fw * s) / 2, oy = (r.height - fh * s) / 2;
-  if (m.debug?.search_rect && m.target_box) {  // faint: the area actually searched
+  if (m.debug?.search_rect && (m.target_box || m.mode === "track")) {  // faint: the area actually searched
     const [a, b, c, d] = m.debug.search_rect;
     octx.strokeStyle = "rgba(255,255,255,.18)"; octx.lineWidth = 1; octx.setLineDash([4, 4]);
     octx.strokeRect(ox + a * s, oy + b * s, (c - a) * s, (d - b) * s); octx.setLineDash([]);

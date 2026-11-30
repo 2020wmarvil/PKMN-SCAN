@@ -18,6 +18,9 @@ from .detect import Target, detect_card, warp_card
 from .tracker import CardTracker, TrackerConfig
 
 RECORD_EVERY = 3  # when recording, keep every 3rd frame (~10 fps at 30 fps)
+# Whole-frame search: a candidate counts as a card when its nearest card scan is
+# at least this similar. Real hand-held captures score 0.75-0.83.
+VERIFY_SIMILARITY = 0.6
 
 
 def data_url(img: np.ndarray, quality: int = 85) -> str:
@@ -30,7 +33,10 @@ class ScanSession:
         self.tracker = CardTracker()
         self.debug = False
         self.save_captures = False
-        self.target: Target | None = Target()
+        # Optional on-screen target box. Off by default: SAM searches the whole frame
+        # and then follows the card (see sam_detect.py).
+        self.target: Target | None = None
+        self._track: np.ndarray | None = None  # card corners in the previous frame
         # "sam" (default when PyTorch is installed) or "classic" (edge/contour based)
         self.detector = "sam" if sam_detect.available() else "classic"
         self.recording: str | None = None  # folder under data/frames while recording
@@ -86,6 +92,7 @@ class ScanSession:
             self.tracker.identify = self._quick_identify if self.identify else None
         if msg.get("reset"):
             self.tracker.reset()
+            self._track = None
         if msg.get("reset") or msg.get("new_pack"):
             self.pack_sets = {}
         return {"type": "settings", **self.settings()}
@@ -105,12 +112,13 @@ class ScanSession:
                 import json
                 (config.DATA_DIR / self.recording / "settings.json").write_text(json.dumps(self.settings(), indent=1))
 
-        use_sam = self.detector == "sam" and self.target is not None  # SAM needs the box to know where to look
+        use_sam = self.detector == "sam" and sam_detect.available()
         t1 = time.perf_counter()
         if use_sam:
-            det, dbg = sam_detect.shared().detect(frame, self.target, return_debug=True)
+            det, dbg = self._detect_sam(frame)
         else:
             det, dbg = detect_card(frame, target=self.target, return_debug=True)
+        mode = (dbg or {}).get("mode") if use_sam else None
         if not self.debug:
             dbg = None
         t2 = time.perf_counter()
@@ -129,6 +137,7 @@ class ScanSession:
             "detection": None,
             "lock": None,
             "detector": "sam" if use_sam else "classic",
+            "mode": mode,
             "target_box": [round(v, 1) for v in self.target.box(w, h)] if self.target else None,
             "recorded": self._recorded if self.recording else None,
         }
@@ -162,6 +171,35 @@ class ScanSession:
         msg["proc_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         msg["timing"] = {k: round(v, 1) for k, v in timing.items()}
         return msg
+
+    def _detect_sam(self, frame: np.ndarray):
+        """Box: search the box. No box: follow the card from the last frame; if it
+        isn't there (or there was none), search the whole frame and keep only a
+        candidate the identifier recognises as a real card."""
+        sam = sam_detect.shared()
+        if self.target is not None:
+            return sam.detect(frame, self.target, return_debug=True)
+        if self._track is not None:
+            det, dbg = sam.detect(frame, track=self._track, return_debug=True)
+            if det is not None:
+                self._track = det.corners
+                return det, dbg
+        det, dbg = sam.detect(frame, return_debug=True)
+        if det is not None and self.identify:
+            det = self._verify([det] + det.alternatives, frame)
+        self._track = det.corners if det is not None else None
+        return det, dbg
+
+    def _verify(self, candidates, frame: np.ndarray):
+        """The first candidate that looks like a real card (a poster or picture frame
+        won't be close to any card scan), or None."""
+        from ..ident import identify
+
+        for c in candidates:
+            m = identify.shared().identify(warp_card(frame, c.corners, (252, 352)), self.pack_sets)
+            if m.art_similarity >= VERIFY_SIMILARITY:
+                return c
+        return None
 
     def _quick_identify(self, warp: np.ndarray):
         """For the tracker's quick lock: frames must agree on the art."""

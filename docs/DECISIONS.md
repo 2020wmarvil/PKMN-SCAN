@@ -39,6 +39,12 @@ Detect the card, warp it flat, find the nearest card scan in an embedding index,
 - Speed on the RTX 3080: ~55-60 ms per frame (SAM gets a 960 px copy; corners are refined on the full-res frame). The classic detector stays as a fallback when PyTorch isn't installed, and for full-frame search.
 - Sharpness threshold measured on real cards: ~14 when held still, ~5 when motion-blurred, so the default is 8.
 - The model (40 MB) downloads to `data/models/` on first use and is preloaded when the server starts.
+### No target box (search, track, verify)
+- Aiming at a box was hard: the preview is mirrored, so it's fiddly to line a card up with an on-screen box. The box is now optional and off by default.
+- **Search**: with no card yet, SAM gets an 8x5 grid of point prompts over the whole frame (120 masks). Masks are screened on SAM's own 256x256 output (size 1-60% of the frame, fills >= 50% of its bounding box, not a duplicate) and only up to 8 survivors are upscaled and fitted.
+- **Verify**: anything found by search must look like a real card to the identifier (nearest card scan similarity >= 0.6; real hand-held captures score 0.75-0.83). Posters and picture frames don't match any card scan.
+- **Track**: once found, SAM is prompted on the card's previous position and only that area (plus half the card's size) counts. If tracking misses, the same frame is searched again.
+- Recording: card found in 19/19 frames with no box, nothing on a frame with the card removed. Search ~75-90 ms per frame, tracking ~35-40 ms. End to end (headless Edge, recording as a fake webcam): locked and identified 0.17-0.22 s after the card appears.
 - PyTorch 2.11 (CUDA 12.8 build) and Ultralytics are now dependencies; PyTorch is needed again in phase 3 for the matching model (plus timm for DINOv2). Ultralytics is AGPL-3.0, which is fine for this open, personal project.
 
 ## Card identification (phase 3)

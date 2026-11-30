@@ -56,7 +56,7 @@ uv run uvicorn scanner.api:app --reload --port 8000
 With the API running, open http://localhost:8000/debug and allow camera access. Hold a card up to the webcam:
 
 - **Amber outline**: card found, waiting for it to be held steady and sharp. The green bar along the top edge is the steadiness progress.
-- **Target box** (white brackets): hold the card inside it. Size and position are adjustable.
+- Hold the card up anywhere in view. The state shows **search** (looking over the whole frame) or **track** (following a card). An optional target box limits the search to one area.
 - **Green outline + flash**: card captured. Captures appear along the bottom and (with "save captures" on) are written to `data/captures/`.
 - **Match**: the identified card, its prices per variant, the confidence, and how the printing was chosen when several printings share the art. **New pack** forgets which set the current pack is from.
 - **Mask**: what the detector sees.
