@@ -37,6 +37,11 @@
   label { cursor:pointer; }
   footer { border-top:1px solid var(--line); background:var(--panel); padding:8px 12px; display:flex; gap:10px; overflow-x:auto; align-items:flex-start; }
   footer .empty { color:var(--mute); align-self:center; }
+  .match { display:grid; grid-template-columns:120px 1fr; gap:12px; margin-top:6px; }
+  .match img { margin-top:0; }
+  .match .name { font-size:16px; color:var(--amber); }
+  .match .big { font-size:15px; margin:4px 0; } .match .big b { color:var(--amber); font-size:18px; }
+  .match table td { padding:1px 0; }
   .cap { flex:none; width:86px; text-align:center; font-size:10.5px; }
   .cap img { width:86px; aspect-ratio:63/88; display:block; border:1px solid var(--line); }
   .cap.new img { border-color:var(--up); }
@@ -62,6 +67,9 @@
     <div class="flash" id="flash"></div>
   </section>
   <aside class="side">
+    <div class="panel wide" id="matchpanel"><span class="lbl">Match</span> <span id="packinfo" class="hint"></span>
+      <div class="match"><img id="mref" class="warp" alt=""><div id="minfo" class="hint">Hold a card in the box. The identified card shows here.</div></div>
+    </div>
     <div class="panel"><span class="lbl">Flattened (live)</span><img id="warp" class="warp" alt=""></div>
     <div class="panel"><span class="lbl">Last capture</span> <span id="capinfo" class="hint"></span><img id="capture" class="warp" alt=""></div>
     <div class="panel wide"><span class="lbl">What the detector sees (SAM: chosen mask, classic: edges)</span><img id="edges" alt=""></div>
@@ -96,7 +104,7 @@
       <div class="row">
         <span class="lbl">detector</span>
         <select id="detector"><option value="sam">SAM (AI)</option><option value="classic">classic edges</option></select>
-        <label><input type="checkbox" id="use-target" checked> only search the target box</label>
+        <label><input type="checkbox" id="use-target"> only search a target box</label>
         <label><input type="checkbox" id="mirror" checked> mirror preview</label>
         <button id="record">● record frames</button><span id="rec-info" class="hint"></span>
       </div>
@@ -109,6 +117,7 @@
         <label><input type="checkbox" id="debug" checked> debug images</label>
         <label><input type="checkbox" id="save" checked> save captures to data/captures</label>
         <button id="reset">reset tracker</button>
+        <button id="newpack" title="Forget which set this pack is from">new pack</button>
       </div>
       <div class="row">
         <span class="lbl">camera</span>
@@ -116,7 +125,7 @@
         <span class="lbl">jpeg</span>
         <select id="quality"><option>0.7</option><option selected>0.85</option><option>0.95</option></select>
       </div>
-      <p class="hint">The first frame with SAM takes a few seconds while the model loads. Hold a card inside the target box. Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
+      <p class="hint">The first frame with SAM takes a few seconds while the model loads. Hold a card up anywhere in view (or turn on the target box). Amber outline = found, green = captured. The preview is mirrored like a mirror; captures are not.</p>
     </div>
   </aside>
 </main>
@@ -125,7 +134,8 @@
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const grab = document.createElement("canvas"), gctx = grab.getContext("2d");
-let ws, busy = false, sentAt = 0, last = null, frames = [], settings = null;
+let ws, busy = false, sentAt = 0, grabAt = 0, encodeMs = 0, last = null, frames = [], settings = null;
+window.__perf = [];  // per-frame timings, read by the benchmark script
 
 const SLIDERS = [
   ["min_sharpness", "min sharpness", 0, 300, 1],
@@ -190,8 +200,9 @@ function connect() {
 function pump() {
   if (busy || ws?.readyState !== 1 || !video.videoWidth) return;
   busy = true;
+  grabAt = performance.now();
   gctx.drawImage(video, 0, 0, grab.width, grab.height);
-  grab.toBlob((b) => { sentAt = performance.now(); b.arrayBuffer().then((buf) => ws.send(buf)); }, "image/jpeg", +$("quality").value);
+  grab.toBlob((b) => { sentAt = performance.now(); encodeMs = sentAt - grabAt; b.arrayBuffer().then((buf) => ws.send(buf)); }, "image/jpeg", +$("quality").value);
 }
 
 function onFrame(m) {
@@ -200,8 +211,10 @@ function onFrame(m) {
   frames.push(now); while (frames[0] < now - 1000) frames.shift();
   $("fps").textContent = frames.length;
   $("rtt").textContent = Math.round(now - sentAt) + "ms";
+  window.__perf.push({ t: now, loop: now - grabAt, encode: encodeMs, rtt: now - sentAt, proc: m.proc_ms, timing: m.timing, state: m.state, mode: m.mode, det: !!m.detection, size: m.frame_size, sharp: m.sharpness, steady: m.steady, lock: m.lock ? { seq: m.lock.seq, id: m.lock.match?.card_id, ms: m.lock.match?.ms } : null });
+  if (window.__perf.length > 3000) window.__perf.shift();
   $("proc").textContent = m.proc_ms + "ms";
-  $("state").textContent = m.state; $("state").className = "state-" + m.state;
+  $("state").textContent = m.state + (m.mode ? ` (${m.mode})` : ""); $("state").className = "state-" + m.state;
   const d = m.detection;
   $("d-method").textContent = d ? d.method : (m.detector ?? "-");
   $("d-refined").textContent = d ? (d.refined ? "yes" : "no") : "-";
@@ -226,12 +239,13 @@ function onFrame(m) {
 function onLock(l) {
   $("capture").src = l.image;
   $("capinfo").textContent = `#${l.seq} · sharpness ${l.sharpness}`;
+  showMatch(l.match);
   const caps = $("caps");
   caps.querySelector(".empty")?.remove();
   caps.querySelectorAll(".cap.new").forEach((c) => c.classList.remove("new"));
   const el = document.createElement("div");
   el.className = "cap new";
-  el.innerHTML = `<a href="${l.image}" target="_blank"><img src="${l.image}" alt=""></a>#${l.seq} · ${l.sharpness}${l.saved_as ? "<br>saved" : ""}`;
+  el.innerHTML = `<a href="${l.image}" target="_blank"><img src="${l.image}" alt=""></a>#${l.seq} · ${l.sharpness}${l.match?.card ? `<br>${esc(l.match.card.name)}<br>${topPrice(l.match.card.price)} · ${Math.round(l.match.confidence * 100)}%` : ""}`;
   caps.prepend(el);
   const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on")));
 }
@@ -243,7 +257,7 @@ function drawOverlay(m) {
   octx.clearRect(0, 0, r.width, r.height);
   const [fw, fh] = m.frame_size;
   const s = Math.min(r.width / fw, r.height / fh), ox = (r.width - fw * s) / 2, oy = (r.height - fh * s) / 2;
-  if (m.debug?.search_rect && m.target_box) {  // faint: the area actually searched
+  if (m.debug?.search_rect && (m.target_box || m.mode === "track")) {  // faint: the area actually searched
     const [a, b, c, d] = m.debug.search_rect;
     octx.strokeStyle = "rgba(255,255,255,.18)"; octx.lineWidth = 1; octx.setLineDash([4, 4]);
     octx.strokeRect(ox + a * s, oy + b * s, (c - a) * s, (d - b) * s); octx.setLineDash([]);
@@ -316,6 +330,36 @@ function buildCameraControls() {
 $("debug").onchange = (e) => send({ debug: e.target.checked });
 $("save").onchange = (e) => send({ save_captures: e.target.checked });
 $("reset").onclick = () => send({ reset: true });
+$("newpack").onclick = () => { send({ new_pack: true }); $("packinfo").textContent = ""; };
+
+function esc(t) { return String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function usd(v) { return v == null ? "no price" : "$" + v.toFixed(2); }
+// Variant detection is phase 4, so show every variant's market price for now.
+function prices(p) {
+  const v = Object.values(p?.variants || {});
+  return v.length ? v.map((x) => `${esc(x.label)} <b>${usd(x.market)}</b>`).join(" · ") : "no price";
+}
+function topPrice(p) { const v = p?.variants?.[p?.default_variant]; return usd(v?.market); }
+function showMatch(m) {
+  if (!m) { $("minfo").textContent = "Identification is off (train the model and build the index first)."; return; }
+  const c = m.card || { name: m.card_id };
+  $("mref").src = c.image_url || "";
+  const ps = Object.entries(m.pack_sets || {}).map(([k, v]) => `${k} ×${v}`).join(", ");
+  $("packinfo").textContent = ps ? `pack looks like: ${ps}` : "";
+  const pr = Object.entries(m.printing_scores || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${v.toFixed(3)}`).join(", ");
+  const alts = (m.alternatives || []).map((a) => `${esc(a.name)} (${esc(a.card_id)}) ${(a.p * 100).toFixed(1)}%`).join("<br>");
+  $("minfo").innerHTML = `<div class="name">${esc(c.name)}</div>
+    <div>${esc(c.set_name)} · ${esc(c.number)}${c.set_total ? "/" + c.set_total : ""} · ${esc(c.rarity)} · <code>${esc(m.card_id)}</code></div>
+    <div class="big">${prices(c.price)}</div>
+    <table>
+      <tr><td>confidence</td><td>${(m.confidence * 100).toFixed(1)}%</td></tr>
+      <tr><td>art similarity</td><td>${m.art_similarity.toFixed(3)}${m.flipped ? " (upside down)" : ""}</td></tr>
+      <tr><td>printing</td><td>${esc(m.printing_reason)}</td></tr>
+      ${pr ? `<tr><td>strip scores</td><td>${pr}</td></tr>` : ""}
+      <tr><td>identify time</td><td>${m.ms} ms</td></tr>
+    </table>
+    ${alts ? `<div class="hint" style="margin-top:4px">next best:<br>${alts}</div>` : ""}`;
+}
 $("res").onchange = () => startCamera();
 window.onresize = () => last && drawOverlay(last);
 

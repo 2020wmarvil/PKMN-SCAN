@@ -26,6 +26,17 @@ uv run python -m scanner.sync --series swsh   # add Sword & Shield
 uv run python -m scanner.sync --refresh       # re-fetch everything (fresh prices)
 ```
 
+## Train the card identifier
+
+After a sync, train the image model and build the index (about 6 minutes on an RTX 3080, plus 15 seconds for the index). Stop the API server first if the GPU has 12 GB or less.
+
+```sh
+uv run python -m scanner.ident.train    # writes data/models/card_embedder.pt
+uv run python -m scanner.ident.index    # writes data/ident/index.npz
+```
+
+Rebuild the index after a sync adds new cards. Retrain when many new cards arrive (a new set or two). To track accuracy on your own cards, list real captures in `data/ident/real_labels.json` as `{"capture file name": "card id"}`. Training then reports how many of them it gets right.
+
 ## Run the API
 
 ```sh
@@ -45,8 +56,10 @@ uv run uvicorn scanner.api:app --reload --port 8000
 With the API running, open http://localhost:8000/debug and allow camera access. Hold a card up to the webcam:
 
 - **Amber outline**: card found, waiting for it to be held steady and sharp. The green bar along the top edge is the steadiness progress.
+- Hold the card up anywhere in view. The state shows **search** (looking over the whole frame) or **track** (following a card). An optional target box limits the search to one area.
 - **Green outline + flash**: card captured. Captures appear along the bottom and (with "save captures" on) are written to `data/captures/`.
-- **Edge map**: what the detector sees. If the card's outline isn't a clean closed shape here, try a darker, plainer background or more light.
+- **Match**: the identified card, its prices per variant, the confidence, and how the printing was chosen when several printings share the art. **New pack** forgets which set the current pack is from.
+- **Mask**: what the detector sees.
 - **Tracker settings**: sliders change the steadiness, sharpness and card-change thresholds live.
 
 ## Tests

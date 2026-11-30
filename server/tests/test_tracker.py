@@ -90,3 +90,38 @@ def test_same_card_under_different_lighting_is_not_a_new_card():
     dim = cv2.convertScaleAbs(card, alpha=0.75, beta=-10)
     ups = run(t, frames_of(card, bg, quad, 8)) + run(t, frames_of(dim, bg, quad, 8))
     assert sum(1 for u in ups if u.lock) == 1
+
+
+def _drifting(card, bg, quad, n, step=4):
+    # slow hand drift: too much movement for a steady lock, little enough for a quick one
+    return [compose(card, bg, (quad + [i * step, 0]).astype(np.float32)) for i in range(n)]
+
+
+def test_quick_lock_when_identifications_agree():
+    rng, card, _, bg, quad = setup()
+    calls = []
+
+    def ident(warp):
+        calls.append(1)
+        return "card-a", 0.97, {"id": "card-a"}
+
+    t = CardTracker(TrackerConfig(steady_frames=20, min_sharpness=10, steady_move=0.001), identify=ident)
+    ups = run(t, _drifting(card, bg, quad, 6))
+    locks = [u.lock for u in ups if u.lock]
+    assert len(locks) == 1 and locks[0].quick and locks[0].match == {"id": "card-a"}
+    # first frame has no previous position, so agreement needs frames 2 and 3
+    assert ups.index(next(u for u in ups if u.lock)) == 2
+    assert ups[-1].state == State.LOCKED
+
+
+def test_no_quick_lock_when_identifications_disagree_or_are_unsure():
+    rng, card, _, bg, quad = setup()
+    answers = iter([("a", 0.97), ("b", 0.97), ("a", 0.97), ("b", 0.5), ("b", 0.5), ("a", 0.6)])
+
+    def ident(warp):
+        k, c = next(answers)
+        return k, c, None
+
+    t = CardTracker(TrackerConfig(steady_frames=20, min_sharpness=10, steady_move=0.001), identify=ident)
+    ups = run(t, _drifting(card, bg, quad, 7))
+    assert not any(u.lock for u in ups)

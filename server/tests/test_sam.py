@@ -37,3 +37,30 @@ def test_sam_finds_held_cards_in_facecam_scenes(sam):
 def test_sam_ignores_empty_box(sam):
     img = make_background(np.random.default_rng(5), "cloth")
     assert sam.detect(img, Target()) is None
+
+
+def test_sam_finds_cards_without_a_target_box(sam):
+    """Whole-frame search: a grid of prompts, no box."""
+    errs = []
+    for seed in range(10):
+        img, quad = facecam_scene(seed)
+        det = sam.detect(img)
+        errs.append(None if det is None else corner_error(det.corners, quad))
+    found = [e for e in errs if e is not None]
+    assert len(found) >= 8, errs
+    assert sum(e < 0.05 for e in found) >= 7, errs
+
+
+def test_sam_follows_a_moving_card(sam):
+    img, quad = facecam_scene(3)
+    first = sam.detect(img)
+    assert first is not None
+    shifted = np.roll(img, 40, axis=1)  # the card moved 40 px right
+    det = sam.detect(shifted, track=first.corners)
+    assert det is not None and det.mode == "track"
+    assert corner_error(det.corners, quad + [40, 0]) < 0.05
+
+
+def test_sam_search_ignores_an_empty_frame(sam):
+    img = make_background(np.random.default_rng(5), "cloth")
+    assert sam.detect(img) is None

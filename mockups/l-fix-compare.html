@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup L: Fix with a side-by-side picker</title>
+<link rel="stylesheet" href="e-base.css">
+<link rel="stylesheet" href="correct.css">
+<script src="mock-data.js"></script>
+<script src="mock-correct.js"></script>
+<script src="common.js"></script>
+<script src="e-base.js"></script>
+<script src="correct.js"></script>
+<style>
+  .checkbar { display:flex; gap:10px; align-items:center; margin:12px 0 4px; padding:8px 12px; border:1px solid var(--down); background:rgba(255,107,91,.08); font-size:13px; }
+  .checkbar.reprint { border-color:var(--amber); background:rgba(255,176,0,.07); }
+  .checkbar button { margin-left:auto; }
+  .wrongline { margin:8px 0 2px; font:12px var(--mono); color:var(--mute); }
+
+  .fix { position:fixed; inset:0; z-index:60; background:rgba(6,7,5,.96); display:none; grid-template-columns:340px 1fr; grid-template-rows:1fr auto; }
+  .fix.show { display:grid; animation:fade .2s; }
+  .fix .left { padding:26px 24px; border-right:1px solid var(--line); overflow:auto; }
+  .fix .left .capshot { width:100%; margin:10px 0 14px; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+  .fix .said { font-size:13px; color:var(--mute); border-top:1px dashed var(--line); padding-top:10px; }
+  .fix .said b { color:var(--ink); }
+  .fix .said .row { display:grid; grid-template-columns:54px 1fr; gap:10px; align-items:center; margin-top:8px; }
+  .fix .said img { width:54px; border-radius:3px; display:block; }
+  .fix .right { padding:22px 26px; overflow:auto; }
+  .fix h3 { font:11px var(--mono); color:var(--mute); text-transform:uppercase; letter-spacing:.08em; margin:18px 0 8px; font-weight:400; }
+  .fix .grid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:12px; }
+  .fix .grid .cand { font-size:13px; }
+  .fix .grid .cand .cs, .fix .grid .cand .cp { font-size:11px; }
+  .fix .bottom { grid-column:1 / -1; border-top:1px solid var(--line); background:var(--panel); padding:10px 24px; display:flex; gap:10px; align-items:center; }
+  .fix .bottom .dim { margin-left:auto; font-size:12px; }
+  .searchrow { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; }
+  .searchrow .chips { margin:0; }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam" id="cam"></div>
+  <div class="scrim"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="slots-wrap">
+  <div class="slots" id="slots"></div>
+  <div class="totals" id="totals"></div>
+</section>
+<div class="fix" id="fix"></div>
+<script>
+  $("cam").innerHTML = camHTML();
+  let fixing = null, query = "", scope = "pack";
+  const unsure = (it) => !it.fixed && (it.conf < 0.9 || it.reprint);
+
+  // A bar on the reveal for uncertain cards; the picker itself only opens on request.
+  function bar(it) {
+    if (it.reprint && !it.fixed) return `<div class="checkbar reprint">Same art in ${it.printings.length + 1} sets: pick the set.<button class="primary" id="openfix">pick <span class="kbd">W</span></button></div>`;
+    if (unsure(it)) return `<div class="checkbar"><span>Only <b>${(it.conf * 100).toFixed(0)}%</b> sure. Check it against the card in your hand.</span><button class="primary" id="openfix">check <span class="kbd">W</span></button></div>`;
+    return `<div class="wrongline">${it.fixed ? `<button class="linkbtn" id="undo">undo correction</button> · ` : ""}<button class="linkbtn" id="openfix">wrong card?</button> <span class="kbd">W</span></div>`;
+  }
+
+  function guesses(it) {
+    // the current match first, so "it's right" is also one click
+    return [{ card: it.card, p: it.fixed ? 1 : it.conf, current: true }, ...(it.alts || [])].slice(0, 6);
+  }
+
+  function openFix(it) { fixing = it; query = ""; drawFix(); $("fix").classList.add("show"); setTimeout(() => $("fq")?.focus(), 0); }
+  function closeFix() { fixing = null; $("fix").classList.remove("show"); }
+
+  function drawFix() {
+    const it = fixing;
+    if (!it) return;
+    const res = query ? searchCards(query, scope) : [];
+    const g = guesses(it);
+    $("fix").innerHTML = `
+      <div class="left">
+        <div class="lbl">What the camera saw</div>
+        ${captureHTML(it)}
+        <div class="said">
+          <div class="lbl">Scanner said</div>
+          <div class="row"><img src="${lowImg(it.prev?.card || it.card)}" alt=""><div><b>${esc((it.prev?.card || it.card).name)}</b><br>${esc(setName(it.prev?.card || it.card))} · ${esc(numberOf(it.prev?.card || it.card))}<br>${((it.prev?.conf ?? it.conf) * 100).toFixed(0)}% sure</div></div>
+          ${it.reprint ? `<p style="margin-top:12px">The art is identical in both sets. Look at the bottom-left of your card: the set code next to the number (<b>PRE</b> = Prismatic Evolutions, <b>PAR</b> = Paradox Rift).</p>` : ""}
+        </div>
+      </div>
+      <div class="right">
+        <div class="searchrow">
+          <input class="search" id="fq" placeholder="Search: a name, or the number printed on the card (e.g. 078 or 078/103)" value="${esc(query)}">
+          <div class="chips"><button data-scope="pack" class="${scope === "pack" ? "on" : ""}" data-tip="Sets already seen in this pack">this pack's set</button><button data-scope="all" class="${scope === "all" ? "on" : ""}">all sets</button></div>
+        </div>
+        ${query ? `<h3>${res.length} result${res.length === 1 ? "" : "s"} for "${esc(query)}"</h3><div class="grid">${res.map((c) => candTile(c, { sel: c.id === it.card.id })).join("") || '<span class="dim">No matches. Try "all sets".</span>'}</div>` : ""}
+        ${it.printings?.length ? `<h3>Same art, other sets</h3><div class="grid">${[it.card, ...it.printings].map((c, i) => candTile(c, { key: i + 1, sel: c.id === it.card.id, note: c.id === it.card.id ? "current" : "" })).join("")}</div>` : ""}
+        ${!it.reprint ? `<h3>Best guesses${it.fixed ? "" : " (press the number)"}</h3><div class="grid">${g.map((x, i) => candTile(x.card, { p: x.p, key: i + 1, sel: x.current, note: x.current ? "current" : "" })).join("")}</div>` : ""}
+      </div>
+      <div class="bottom">
+        <button data-act="rescan" data-tip="Drop this result and hold the card up again">rescan <span class="kbd">R</span></button>
+        <button data-act="remove" data-tip="Not a card from this pack (code card, energy, ad...)">remove from pack <span class="kbd">Del</span></button>
+        <button data-act="close">cancel <span class="kbd">Esc</span></button>
+        <span class="dim">Your pick is saved with the capture as a labelled example, to measure accuracy and retrain on.</span>
+      </div>`;
+    const f = $("fix");
+    f.querySelectorAll(".cand").forEach((b) => b.onclick = () => pick(anyCard(b.dataset.id)));
+    f.querySelectorAll("[data-scope]").forEach((b) => b.onclick = () => { scope = b.dataset.scope; drawFix(); $("fq").focus(); });
+    f.querySelector('[data-act="rescan"]').onclick = () => { const x = fixing; closeFix(); CORR.rescan(x); };
+    f.querySelector('[data-act="remove"]').onclick = () => { const x = fixing; closeFix(); CORR.remove(x); };
+    f.querySelector('[data-act="close"]').onclick = closeFix;
+    const q = $("fq");
+    q.oninput = () => { query = q.value; const pos = q.selectionStart; drawFix(); const n = $("fq"); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+
+  function pick(card) {
+    const it = fixing;
+    closeFix();
+    if (card.id === it.card.id) { if (!it.fixed) CORR.confirm(it); return; }
+    CORR.choose(it, card);
+  }
+
+  function render(animate) {
+    const side = renderRevealFix($("reveal"), animate, bar);
+    if (side) {
+      const it = UI.selected;
+      side.querySelector("#openfix") && (side.querySelector("#openfix").onclick = () => openFix(it));
+      side.querySelector("#undo") && (side.querySelector("#undo").onclick = () => CORR.undo(it));
+    }
+    $("stage").classList.toggle("hit", $("reveal").classList.contains("hit"));
+    renderSlotsFix($("slots"), animate, (it, el, e) => (e.detail === 2 ? openFix(it) : UI.select(it)));
+    const st = packStats(UI.session);
+    const toCheck = UI.session.items.filter(unsure).length;
+    $("totals").innerHTML = `
+      <div data-tip="${esc(TIPS.total)}"><div class="lbl">Pack value</div><div class="big">${fmtUSD(st.total, { dash: "$0.00" })}</div></div>
+      <div data-tip="${esc(TIPS.rest)}"><div class="lbl">Without best pull</div><div class="mono" style="font-size:17px;font-weight:700">${st.best ? fmtUSD(st.rest) : "-"}</div></div>
+      <div><div class="lbl">To check</div><div class="mono ${toCheck ? "down" : ""}">${toCheck ? `${toCheck} card${toCheck > 1 ? "s" : ""} (red)` : "none"}</div></div>
+      <div class="dim" style="font-size:12px"><span class="kbd">W</span> or double-click a slot to fix a card.</div>`;
+  }
+
+  bootFix({ label: "Mockup L", render });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    const typing = e.target.tagName === "INPUT";
+    if (fixing) {
+      if (e.key === "Escape") { if (typing && query) { query = ""; drawFix(); $("fq").focus(); } else closeFix(); return; }
+      if (typing) return;
+      const list = fixing.printings?.length ? [fixing.card, ...fixing.printings] : guesses(fixing).map((x) => x.card);
+      if (/^[1-6]$/.test(e.key) && list[+e.key - 1]) pick(list[+e.key - 1]);
+      else if (e.key === "r" || e.key === "R") { const x = fixing; closeFix(); CORR.rescan(x); }
+      else if (e.key === "Delete") { const x = fixing; closeFix(); CORR.remove(x); }
+      else if (e.key === "/") { e.preventDefault(); $("fq").focus(); }
+      return;
+    }
+    if (!typing && (e.key === "w" || e.key === "W") && UI.selected) { e.preventDefault(); openFix(UI.selected); }
+  });
+</script>
+</body>
+</html>

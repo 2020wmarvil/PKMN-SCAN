@@ -11,12 +11,16 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-from .. import config
+from .. import config, db
+from ..pricing import price_summary
 from . import sam_detect
 from .detect import Target, detect_card, warp_card
 from .tracker import CardTracker, TrackerConfig
 
 RECORD_EVERY = 3  # when recording, keep every 3rd frame (~10 fps at 30 fps)
+# Whole-frame search: a candidate counts as a card when its nearest card scan is
+# at least this similar. Real hand-held captures score 0.75-0.83.
+VERIFY_SIMILARITY = 0.6
 
 
 def data_url(img: np.ndarray, quality: int = 85) -> str:
@@ -29,12 +33,20 @@ class ScanSession:
         self.tracker = CardTracker()
         self.debug = False
         self.save_captures = False
-        self.target: Target | None = Target()
+        # Optional on-screen target box. Off by default: SAM searches the whole frame
+        # and then follows the card (see sam_detect.py).
+        self.target: Target | None = None
+        self._track: np.ndarray | None = None  # card corners in the previous frame
         # "sam" (default when PyTorch is installed) or "classic" (edge/contour based)
         self.detector = "sam" if sam_detect.available() else "classic"
         self.recording: str | None = None  # folder under data/frames while recording
         self._frame_no = 0
         self._recorded = 0
+        # set id -> number of confidently identified cards from it in the current pack;
+        # used to pick between reprints with identical art
+        self.pack_sets: dict[str, float] = {}
+        self.identify = _ident_ready()
+        self.tracker.identify = self._quick_identify if self.identify else None
 
     def settings(self) -> dict:
         return {
@@ -45,12 +57,14 @@ class ScanSession:
             "detector": self.detector,
             "sam_available": sam_detect.available(),
             "recording": self.recording,
+            "identify": self.identify,
+            "pack_sets": self.pack_sets,
         }
 
     def configure(self, msg: dict) -> dict:
         """Apply settings from the browser: {"debug": bool, "save_captures": bool,
         "tracker": {...TrackerConfig fields}, "target": {cx, cy, height} | null,
-        "record": bool, "reset": bool}."""
+        "record": bool, "reset": bool, "new_pack": bool, "identify": bool}."""
         if "debug" in msg:
             self.debug = bool(msg["debug"])
         if "save_captures" in msg:
@@ -73,8 +87,14 @@ class ScanSession:
         for k, v in (msg.get("tracker") or {}).items():
             if k in names:
                 setattr(self.tracker.cfg, k, int(v) if names[k] in ("int", int) else float(v))
+        if "identify" in msg:
+            self.identify = bool(msg["identify"]) and _ident_ready()
+            self.tracker.identify = self._quick_identify if self.identify else None
         if msg.get("reset"):
             self.tracker.reset()
+            self._track = None
+        if msg.get("reset") or msg.get("new_pack"):
+            self.pack_sets = {}
         return {"type": "settings", **self.settings()}
 
     def process(self, jpeg: bytes) -> dict:
@@ -83,6 +103,7 @@ class ScanSession:
         if frame is None:
             return {"type": "error", "message": "could not decode frame"}
         h, w = frame.shape[:2]
+        timing = {"decode": (time.perf_counter() - t0) * 1000}
         self._frame_no += 1
         if self.recording and self._frame_no % RECORD_EVERY == 0:
             self._recorded += 1
@@ -91,14 +112,19 @@ class ScanSession:
                 import json
                 (config.DATA_DIR / self.recording / "settings.json").write_text(json.dumps(self.settings(), indent=1))
 
-        use_sam = self.detector == "sam" and self.target is not None  # SAM needs the box to know where to look
+        use_sam = self.detector == "sam" and sam_detect.available()
+        t1 = time.perf_counter()
         if use_sam:
-            det, dbg = sam_detect.shared().detect(frame, self.target, return_debug=True)
+            det, dbg = self._detect_sam(frame)
         else:
             det, dbg = detect_card(frame, target=self.target, return_debug=True)
+        mode = (dbg or {}).get("mode") if use_sam else None
         if not self.debug:
             dbg = None
+        t2 = time.perf_counter()
+        timing["detect"] = (t2 - t1) * 1000
         up = self.tracker.update(frame, det)
+        timing["track"] = (time.perf_counter() - t2) * 1000
 
         msg: dict = {
             "type": "frame",
@@ -111,6 +137,7 @@ class ScanSession:
             "detection": None,
             "lock": None,
             "detector": "sam" if use_sam else "classic",
+            "mode": mode,
             "target_box": [round(v, 1) for v in self.target.box(w, h)] if self.target else None,
             "recorded": self._recorded if self.recording else None,
         }
@@ -131,6 +158,8 @@ class ScanSession:
                 "sharpness": round(up.lock.sharpness, 1),
                 "image": data_url(up.lock.warp, 90),
                 "saved_as": saved,
+                "quick": up.lock.quick,
+                "match": self._identify(up.lock.warp, up.lock.match) if self.identify else None,
             }
         if dbg is not None:
             msg["debug"] = {
@@ -140,7 +169,65 @@ class ScanSession:
                 "warp": data_url(warp_card(frame, det.corners, (315, 440)), 80) if det is not None else None,
             }
         msg["proc_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        msg["timing"] = {k: round(v, 1) for k, v in timing.items()}
         return msg
+
+    def _detect_sam(self, frame: np.ndarray):
+        """Box: search the box. No box: follow the card from the last frame; if it
+        isn't there (or there was none), search the whole frame and keep only a
+        candidate the identifier recognises as a real card."""
+        sam = sam_detect.shared()
+        if self.target is not None:
+            return sam.detect(frame, self.target, return_debug=True)
+        if self._track is not None:
+            det, dbg = sam.detect(frame, track=self._track, return_debug=True)
+            if det is not None:
+                self._track = det.corners
+                return det, dbg
+        det, dbg = sam.detect(frame, return_debug=True)
+        if det is not None and self.identify:
+            det = self._verify([det] + det.alternatives, frame)
+        self._track = det.corners if det is not None else None
+        return det, dbg
+
+    def _verify(self, candidates, frame: np.ndarray):
+        """The first candidate that looks like a real card (a poster or picture frame
+        won't be close to any card scan), or None."""
+        from ..ident import identify
+
+        for c in candidates:
+            m = identify.shared().identify(warp_card(frame, c.corners, (252, 352)), self.pack_sets)
+            if m.art_similarity >= VERIFY_SIMILARITY:
+                return c
+        return None
+
+    def _quick_identify(self, warp: np.ndarray):
+        """For the tracker's quick lock: frames must agree on the art."""
+        from ..ident import identify
+
+        t0 = time.perf_counter()
+        m = identify.shared().identify(warp, self.pack_sets)
+        m.ms = (time.perf_counter() - t0) * 1000
+        return m.art_key, m.art_confidence, m
+
+    def _identify(self, warp: np.ndarray, m=None) -> dict | None:
+        """Final match for a lock (reuses the quick-lock match when there is one)."""
+        from ..ident import identify
+
+        t0 = time.perf_counter()
+        if m is None:
+            m = identify.shared().identify(warp, self.pack_sets)
+            m.ms = (time.perf_counter() - t0) * 1000
+        # Learn the pack's set from confident matches that didn't lean on the pack itself.
+        if m.confidence >= 0.8 and m.printing_reason != identify.REASON_PACK:
+            s = identify.set_of(m.card_id)
+            self.pack_sets[s] = self.pack_sets.get(s, 0) + 1
+        out = m.to_dict()
+        out["card"] = card_info(m.card_id)
+        out["alternatives"] = [{"card_id": c, "p": round(p, 4), "name": (card_info(c) or {}).get("name")} for c, p in m.alternatives]
+        out["pack_sets"] = dict(self.pack_sets)
+        out["ms"] = round(m.ms, 1)
+        return out
 
     @staticmethod
     def _save(warp: np.ndarray, seq: int) -> str:
@@ -149,3 +236,35 @@ class ScanSession:
         name = f"{datetime.now():%Y%m%d-%H%M%S}-{seq:03d}.jpg"
         cv2.imwrite(str(d / name), warp, [cv2.IMWRITE_JPEG_QUALITY, 95])
         return f"captures/{name}"
+
+
+def _ident_ready() -> bool:
+    try:
+        from ..ident import identify
+    except ImportError:
+        return False
+    return identify.shared().ready()
+
+
+def card_info(card_id: str) -> dict | None:
+    """What the UI needs about a matched card, from the local cache only (no network
+    on the scan path; /api/cards/{id} refreshes prices)."""
+    conn = db.connect()
+    try:
+        row = db.get_card(conn, card_id)
+    finally:
+        conn.close()
+    if not row:
+        return None
+    c = row["card"]
+    return {
+        "id": card_id,
+        "name": c.get("name"),
+        "number": c.get("localId"),
+        "set_id": c.get("set", {}).get("id"),
+        "set_name": c.get("set", {}).get("name"),
+        "set_total": (c.get("set", {}).get("cardCount") or {}).get("official"),
+        "rarity": c.get("rarity"),
+        "image_url": f"/api/cards/{card_id}/image",
+        "price": price_summary(c.get("pricing")),
+    }

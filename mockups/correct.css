@@ -1,0 +1,66 @@
+/* Correction mockups (K, L, M): shared pieces on top of e-base.css and mockup I. */
+
+/* Mockup I layout */
+body { display:grid; grid-template-rows:62px 1fr 236px; }
+.stage { position:relative; min-height:0; overflow:hidden; background:#151712; }
+.cam { position:absolute; inset:0; }
+.cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.cam .cam-guide { left:24%; height:82%; }
+.cam .cam-st { left:16px; top:14px; font-size:12.5px; padding:4px 10px; }
+.scrim { position:absolute; inset:0; pointer-events:none; background:linear-gradient(90deg, rgba(11,12,10,0) 0%, rgba(11,12,10,.15) 38%, rgba(11,12,10,.88) 52%, rgba(11,12,10,.95) 100%); }
+.stage.hit .scrim { background:linear-gradient(90deg, rgba(11,12,10,0) 0%, rgba(40,28,4,.25) 38%, rgba(40,28,4,.9) 52%, rgba(20,14,2,.96) 100%); }
+.reveal { position:absolute; left:48%; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; gap:34px; padding:22px 28px; perspective:1200px; }
+.reveal .card { height:100%; max-height:520px; }
+.reveal .side { width:400px; max-height:100%; overflow:auto; padding-right:6px; }
+.reveal .waiting { width:100%; }
+.slots-wrap { border-top:1px solid var(--line); background:var(--panel); display:grid; grid-template-columns:1fr 280px; min-height:0; }
+.slots { display:grid; grid-template-columns:repeat(10, 1fr); gap:12px; padding:16px 18px; align-items:start; }
+.slot { position:relative; cursor:pointer; }
+.slot .art { position:relative; aspect-ratio:63/88; border-radius:6px; overflow:hidden; background:#181b15; border:1px dashed #2d3228; display:flex; align-items:center; justify-content:center; color:#3c4135; font:700 20px var(--mono); transition:transform .15s; }
+.slot.filled .art { border:0; box-shadow:0 4px 14px rgba(0,0,0,.55); }
+.slot.filled:hover .art { transform:translateY(-4px); }
+.slot .art img { width:100%; height:100%; display:block; }
+.slot.sel .art { outline:2px solid var(--amber); outline-offset:3px; }
+.slot.hit .art { box-shadow:0 0 0 2px var(--gold), 0 0 22px rgba(255,207,74,.55); }
+.slot.warn .art { box-shadow:0 0 0 2px var(--down); }
+.slot.new .art { animation:drop .6s cubic-bezier(.2,.8,.2,1); }
+@keyframes drop { from { transform:translateY(-30px) scale(1.1); opacity:0; } }
+.slot .p { font:700 15px var(--mono); margin-top:7px; text-align:center; }
+.slot.hit .p { color:var(--gold); }
+.slot .p.na { font-weight:400; font-size:12px; color:var(--mute); }
+.slot .meta { display:flex; justify-content:center; gap:5px; margin-top:4px; align-items:center; font:11px var(--mono); min-height:16px; }
+.slot .no { position:absolute; top:4px; left:5px; font:10px var(--mono); color:#fff; background:rgba(0,0,0,.6); padding:0 4px; border-radius:2px; }
+.slot .lowc { position:absolute; top:4px; right:5px; font:10px var(--mono); color:#000; background:var(--down); padding:0 4px; border-radius:2px; }
+.slot .fixm { position:absolute; top:4px; right:5px; font:10px var(--mono); color:#000; background:var(--up); padding:0 4px; border-radius:2px; }
+.totals { border-left:1px solid var(--line); padding:16px 18px; display:flex; flex-direction:column; gap:10px; overflow:auto; }
+.totals .big { font:700 34px var(--mono); color:var(--amber); line-height:1; }
+
+/* What the webcam captured: the real card made to look like a C920 capture */
+.capshot { position:relative; aspect-ratio:63/88; border-radius:5px; overflow:hidden; background:#000; }
+.capshot img { width:100%; height:100%; display:block; filter:blur(1.3px) saturate(.6) contrast(.72) brightness(1.13); }
+.capshot::after { content:""; position:absolute; inset:0; background:radial-gradient(circle at 70% 30%, rgba(255,255,255,.35), rgba(255,255,255,0) 40%), rgba(170,180,255,.16); mix-blend-mode:screen; }
+
+/* Candidate tiles */
+.cand { display:flex; flex-direction:column; align-items:stretch; gap:2px; position:relative; padding:6px; border:1px solid var(--line); background:var(--panel2); color:var(--ink); text-align:left; font:12px var(--sans); cursor:pointer; }
+.cand:hover { border-color:var(--amber); }
+.cand.sel { border-color:var(--up); }
+.cand img { width:100%; aspect-ratio:63/88; border-radius:4px; display:block; margin-bottom:4px; background:#1a1c17; }
+.cand .cn { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cand .cs { color:var(--mute); font:10.5px var(--mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cand .cp { font:11px var(--mono); color:var(--mute); } .cand .cp b { color:var(--ink); }
+.cand .key { position:absolute; top:10px; left:10px; font:700 11px var(--mono); color:#000; background:var(--amber); padding:0 5px; border-radius:2px; }
+
+.fixtag { font:10.5px var(--mono); color:#000; background:var(--amber); padding:1px 6px; text-transform:none; letter-spacing:0; }
+.fixtag.ok { background:var(--up); }
+.linkbtn { background:none; border:0; color:var(--amber); padding:0; font:12px var(--mono); cursor:pointer; text-decoration:underline dotted; }
+.linkbtn:hover { color:var(--gold); }
+.kbd { font:10.5px var(--mono); border:1px solid #3a3f33; padding:0 4px; color:var(--mute); }
+
+input.search { width:100%; background:#0e100c; border:1px solid var(--line); color:var(--ink); font:14px var(--mono); padding:8px 10px; outline:none; }
+input.search:focus { border-color:var(--amber); }
+.chips { display:flex; gap:6px; margin:8px 0; }
+.chips button.on { border-color:var(--amber); color:var(--amber); }
+
+/* Toast */
+.toast { position:fixed; left:50%; bottom:250px; transform:translate(-50%, 20px); opacity:0; pointer-events:none; transition:.25s; z-index:80; display:flex; gap:14px; align-items:center; background:#1d2018; border:1px solid var(--amber); padding:10px 14px; font:13px var(--sans); box-shadow:0 10px 30px rgba(0,0,0,.6); max-width:760px; }
+.toast.show { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
