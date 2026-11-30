@@ -58,11 +58,14 @@ Detect the card, warp it flat, find the nearest card scan in an embedding index,
 - Real captures so far (Prismatic Evolutions: Rescue Board, Turo's Scenario, Professor's Research (Sycamore), Roto-Stick): 4/4 exact printing.
 
 ## Variants (normal / reverse holo / holo)
-Must be detected, not guessed.
-1. TCGplayer price keys tell us which variants exist for a card (TCGdex `variants` flags are unreliable for new sets, e.g. me06-001 says no reverse but has a reverse price).
+Moved to the last phase (2026-11-29): no foil cards on hand to train or test with.
+1. TCGplayer price keys tell us which variants exist for a card (TCGdex `variants` flags are unreliable for new sets, e.g. me06-001 says no reverse but has a reverse price). Usually only two are possible: commons/uncommons are normal or reverse holo, rares are holo or reverse holo.
 2. On modern cards: reverse holo = foil everywhere except the art box, holo = foil only in the art box, normal = no foil.
-3. Detect foil by temporal variance of brightness/colour across a few frames as the card moves (specular sparkle), measured per region of the warped card.
-4. No source has reverse-holo images, so thresholds get tuned on our own webcam with real cards. Themed reverse patterns (Poké Ball / Master Ball) are a later step.
+3. The identity model can't do it: its training adds fake foil and glare as damage to ignore, and the TCGdex scans are flat with one image per card, so the embedding is deliberately blind to foil. Variant detection gets its own small classifier.
+4. A single frame is sometimes enough (foil texture shows when the light catches it), but a flat card under even light looks like a normal print at webcam resolution. The tracker already sees 25+ frames a second while the card is held, so per-frame scores are voted over about half a second at no cost to the lock; the variant fills in just after the name and price.
+5. Data: no source has reverse-holo images. Every booster has reverse holo slots, so the plan is to save the frames of every scanned card with its final variant (after the user's one-click fix) and train on those. Normal cards on hand are the negatives. Synthetic foil (the augmentation's rainbow painted onto the border or art box) can warm-start a classifier but isn't trusted until checked on real foils.
+6. Until then: default from the price list plus the pack slot order (commons, uncommons, reverse holo slots, rare), and a one-click variant switch in the UI.
+7. Themed reverse patterns (Poké Ball / Master Ball) are a later step.
 
 ## Data source: TCGdex (`api.tcgdex.net/v2/en`)
 Checked 2026-11-29.
@@ -100,3 +103,11 @@ Clickable mockups in `mockups/` (open `mockups/index.html`).
 - Trends are hidden for cards under $1 (cent-level moves read as huge % swings).
 - Round 4 (K-M, built on I): correcting a wrong match. All three offer the camera capture, the scanner's next-best guesses (real nearest neighbours from the trained index), other printings with the same art, search by name or by the number printed on the card (scoped to the pack's set or all sets), confirm, rescan, remove, and undo. Every correction is saved with its capture as a labelled example for accuracy tests and retraining. K: inline strip in the reveal panel. L: full-screen side-by-side picker. M: popover on the pack slot.
 - **K-M rejected.** No suggestions or guesses in the UI. **Chosen: N (`mockups/n-replace.html`)**: a "replace" button that only appears when hovering the revealed card, opening a search over every card (name or printed number) on top of the card. Picking a result replaces the card.
+
+### The real UI (phase 4)
+- Vite + TypeScript without a framework: the mockups are template strings plus a few event handlers, so the port stays close to them. The build goes to `server/static/app` (gitignored) and the API serves it at `/`.
+- The server owns the data (packs, pulls, corrections in SQLite), the browser owns the flow: on a lock it records a pull, and it tells the scan session the pack's sets so reprint choice follows corrections.
+- Showing the same card again right after it was added (or after it was replaced) is skipped; two identical cards back to back in a pack are rare enough to add by hand. Every lock that doesn't become a pull has its saved frames discarded.
+- Added to N: a **remove** button next to replace, for a card that isn't from the pack.
+- Variant chip says GUESS (or SET once the user picks one) instead of the mockup's DETECTED, until phase 5.
+- Frames of every captured card are saved (`data/scans/`) with their final label, to build the foil training set and more real captures for the identifier.

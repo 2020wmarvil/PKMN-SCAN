@@ -4,6 +4,10 @@ track, and build the JSON reply for the browser."""
 from __future__ import annotations
 
 import base64
+import queue
+import re
+import shutil
+import threading
 import time
 from dataclasses import asdict, fields
 from datetime import datetime
@@ -21,6 +25,14 @@ RECORD_EVERY = 3  # when recording, keep every 3rd frame (~10 fps at 30 fps)
 # Whole-frame search: a candidate counts as a card when its nearest card scan is
 # at least this similar. Real hand-held captures score 0.75-0.83.
 VERIFY_SIMILARITY = 0.6
+# Each lock saves its frames to data/scans/<scan_id>/: the lock image plus every
+# SCAN_EVERY-th frame while the card stays in view, up to SCAN_FRAMES. Labels are
+# added when the UI records the pull (packs.py). Card crops only, never the face.
+SCAN_EVERY = 2
+SCAN_FRAMES = 24
+SCAN_SIZE = (252, 352)
+SCAN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9]{3}$")
+DISCARD = "<discard>"
 
 
 def data_url(img: np.ndarray, quality: int = 85) -> str:
@@ -33,6 +45,8 @@ class ScanSession:
         self.tracker = CardTracker()
         self.debug = False
         self.save_captures = False
+        self.keep_scans = True
+        self._scan: dict | None = None  # {"id", "seq", "n", "frames"} for the card in view
         # Optional on-screen target box. Off by default: SAM searches the whole frame
         # and then follows the card (see sam_detect.py).
         self.target: Target | None = None
@@ -52,6 +66,7 @@ class ScanSession:
         return {
             "debug": self.debug,
             "save_captures": self.save_captures,
+            "keep_scans": self.keep_scans,
             "tracker": asdict(self.tracker.cfg),
             "target": asdict(self.target) if self.target else None,
             "detector": self.detector,
@@ -69,6 +84,17 @@ class ScanSession:
             self.debug = bool(msg["debug"])
         if "save_captures" in msg:
             self.save_captures = bool(msg["save_captures"])
+        if "keep_scans" in msg:
+            self.keep_scans = bool(msg["keep_scans"])
+        if isinstance(msg.get("discard_scan"), str):
+            # the UI skipped this lock (same card again): drop its frames
+            if self._scan and self._scan["id"] == msg["discard_scan"]:
+                self._scan = None
+            if SCAN_ID.match(msg["discard_scan"]):
+                _queue_write(DISCARD, msg["discard_scan"], None)
+        if isinstance(msg.get("pack_sets"), dict):
+            # the UI owns the pack (and corrections), so it can set the pack's sets
+            self.pack_sets = {str(k): float(v) for k, v in msg["pack_sets"].items()}
         if "target" in msg:
             t = msg["target"]
             self.target = None if t is None else Target(
@@ -153,14 +179,18 @@ class ScanSession:
             }
         if up.lock:
             saved = self._save(up.lock.warp, up.lock.seq) if self.save_captures else None
+            scan_id = self._start_scan(up.lock) if self.keep_scans else None
             msg["lock"] = {
                 "seq": up.lock.seq,
+                "scan_id": scan_id,
                 "sharpness": round(up.lock.sharpness, 1),
                 "image": data_url(up.lock.warp, 90),
                 "saved_as": saved,
                 "quick": up.lock.quick,
                 "match": self._identify(up.lock.warp, up.lock.match) if self.identify else None,
             }
+        elif self._scan and det is not None and up.state.value == "locked" and self.tracker.seq == self._scan["seq"]:
+            self._scan_frame(frame, det)
         if dbg is not None:
             msg["debug"] = {
                 "candidates": dbg["candidates"],
@@ -229,6 +259,21 @@ class ScanSession:
         out["ms"] = round(m.ms, 1)
         return out
 
+    def _start_scan(self, lock) -> str:
+        now = datetime.now()
+        scan_id = f"{now:%Y%m%d-%H%M%S}-{now.microsecond // 1000:03d}"
+        self._scan = {"id": scan_id, "seq": lock.seq, "n": 0, "frames": 0}
+        _queue_write("lock", scan_id, lock.warp.copy())
+        return scan_id
+
+    def _scan_frame(self, frame: np.ndarray, det) -> None:
+        sc = self._scan
+        sc["n"] += 1
+        if sc["n"] % SCAN_EVERY or sc["frames"] >= SCAN_FRAMES:
+            return
+        sc["frames"] += 1
+        _queue_write(f"{sc['frames']:02d}", sc["id"], warp_card(frame, det.corners, SCAN_SIZE))
+
     @staticmethod
     def _save(warp: np.ndarray, seq: int) -> str:
         d = config.DATA_DIR / "captures"
@@ -236,6 +281,39 @@ class ScanSession:
         name = f"{datetime.now():%Y%m%d-%H%M%S}-{seq:03d}.jpg"
         cv2.imwrite(str(d / name), warp, [cv2.IMWRITE_JPEG_QUALITY, 95])
         return f"captures/{name}"
+
+
+def _write_scans(q: "queue.Queue") -> None:
+    """Background writer so saving frames never slows the scan loop."""
+    while True:
+        name, scan_id, img = q.get()
+        try:
+            d = config.DATA_DIR / "scans" / scan_id
+            if name == DISCARD:
+                shutil.rmtree(d, ignore_errors=True)
+                continue
+            d.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(d / f"{name}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        except Exception as e:  # noqa: BLE001 - a failed write must not kill the writer
+            print("scan write failed:", e)
+        finally:
+            q.task_done()
+
+
+_writer: "queue.Queue" = queue.Queue(maxsize=512)
+threading.Thread(target=_write_scans, args=(_writer,), daemon=True, name="scan-writer").start()
+
+
+def _queue_write(name: str, scan_id: str, img: np.ndarray) -> None:
+    try:
+        _writer.put_nowait((name, scan_id, img))
+    except queue.Full:
+        pass  # disk can't keep up: drop the frame rather than stall the scan
+
+
+def wait_for_writes() -> None:
+    """Block until queued scan frames are on disk (tests)."""
+    _writer.join()
 
 
 def _ident_ready() -> bool:
@@ -257,14 +335,28 @@ def card_info(card_id: str) -> dict | None:
     if not row:
         return None
     c = row["card"]
+    with_set = db.connect()
+    try:
+        set_row = db.get_set(with_set, c.get("set", {}).get("id", ""))
+    finally:
+        with_set.close()
+    sd = (set_row or {}).get("data") or c.get("set") or {}
+    keep = ("category", "illustrator", "hp", "types", "stage", "evolveFrom", "trainerType", "energyType",
+            "attacks", "abilities", "effect", "weaknesses", "resistances", "retreat", "regulationMark",
+            "dexId", "description", "suffix", "item")
     return {
         "id": card_id,
         "name": c.get("name"),
         "number": c.get("localId"),
         "set_id": c.get("set", {}).get("id"),
         "set_name": c.get("set", {}).get("name"),
-        "set_total": (c.get("set", {}).get("cardCount") or {}).get("official"),
+        "set_total": (sd.get("cardCount") or c.get("set", {}).get("cardCount") or {}).get("official"),
+        "set_code": (sd.get("abbreviation") or {}).get("official"),
+        "series": (sd.get("serie") or {}).get("name"),
+        "release_date": sd.get("releaseDate"),
         "rarity": c.get("rarity"),
         "image_url": f"/api/cards/{card_id}/image",
         "price": price_summary(c.get("pricing")),
+        "details": {k: c[k] for k in keep if c.get(k) is not None},
+        "fetched_at": row["fetched_at"],
     }

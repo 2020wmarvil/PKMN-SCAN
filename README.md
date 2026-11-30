@@ -4,15 +4,18 @@ Hold a card up to your webcam and see what it is and what it's worth. Built for 
 
 Local only. Modern English cards (Scarlet & Violet and Mega Evolution). Prices from TCGplayer via [TCGdex](https://tcgdex.dev).
 
-Status: phase 2 of the [roadmap](docs/ROADMAP.md) (finding and flattening the card in the webcam image). See [docs/DECISIONS.md](docs/DECISIONS.md) for why things are the way they are, and open `mockups/index.html` for the UI designs.
+Status: phase 4 of the [roadmap](docs/ROADMAP.md) (the real UI). Cards are found, identified and priced live; variants are guessed until phase 5. See [docs/DECISIONS.md](docs/DECISIONS.md) for why things are the way they are, and open `mockups/index.html` for the UI designs.
 
 ## Setup
 
-Needs [uv](https://docs.astral.sh/uv/).
+Needs [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 20+.
 
 ```sh
 cd server
 uv sync
+cd ../web
+npm install
+npm run build   # writes the UI to server/static/app
 ```
 
 ## Sync card data
@@ -47,9 +50,25 @@ uv run uvicorn scanner.api:app --reload --port 8000
 |---|---|
 | `GET /api/health` | Counts of cached sets and cards |
 | `GET /api/sets` | Cached sets, newest first |
-| `GET /api/search?q=eevee` | Search cached cards by name |
+| `GET /api/search?q=eevee` | Search cached cards by name, printed number (`078`, `078/103`) or both (`eevee 078`) |
+| `GET /api/cards/{id}/info` | The card summary a scan returns (set, prices per variant, attacks...). `?refresh=true` re-fetches stale prices first |
 | `GET /api/cards/{id}` | Card details, price summary per variant, price history. Prices older than 24h are re-fetched; if TCGdex is down you get the cached copy with `stale: true` |
 | `GET /api/cards/{id}/image` | Cached card image |
+| `GET/POST /api/packs`, `GET /api/packs/latest`, `POST /api/packs/{id}/finish` | Opened packs (session history) |
+| `POST /api/packs/{id}/pulls`, `PATCH/DELETE /api/pulls/{id}` | Cards pulled from a pack; PATCH replaces the card or sets the variant |
+
+## The scanner UI
+
+With the API running, open http://localhost:8000/ and allow camera access. Hold each card of a pack up to the webcam, one at a time:
+
+- The card is outlined (amber while it's found, green once captured), then revealed on the right with its price and lands in the next of the 10 pack slots.
+- **Wrong card?** Hover the revealed card and press **replace**, then search by name or the number printed on the card. **remove** drops a card that isn't from this pack. Click any slot to bring that card back up.
+- **Variant**: guessed from which variants exist and the slot (cards 8 and 9 of a modern pack are the reverse holos), marked GUESS. Click another variant to change it.
+- **finish** shows the pack summary (also shown after the 10th card); Enter starts the next pack. Packs and their cards are saved, and a reload resumes the open pack.
+- **mirror** flips the preview only. Showing the same card twice in a row is ignored.
+- Every captured card's frames are saved to `data/scans/<id>/` (card crops only, about 25 small images) with a `label.json` holding the final card and variant. Replaced cards are also added to `data/captures/` and `data/ident/real_labels.json`, which training uses as its real-world check.
+
+For UI work, `npm run dev` in `web/` serves it with hot reload on http://localhost:5173 (proxying to the API on :8000).
 
 ## Vision debug page
 

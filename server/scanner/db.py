@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,6 +54,29 @@ CREATE TABLE IF NOT EXISTS price_snapshots (
     high    REAL,
     PRIMARY KEY (card_id, day, variant)
 );
+
+-- Session history: each opened pack and the cards pulled from it (see packs.py).
+CREATE TABLE IF NOT EXISTS packs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT,
+    total_usd   REAL
+);
+
+CREATE TABLE IF NOT EXISTS pulls (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    pack_id             INTEGER NOT NULL REFERENCES packs(id) ON DELETE CASCADE,
+    slot                INTEGER NOT NULL,
+    card_id             TEXT NOT NULL,      -- final card (after any correction)
+    matched_card_id     TEXT NOT NULL,      -- what the scanner said
+    corrected           INTEGER NOT NULL DEFAULT 0,
+    variant             TEXT,
+    variant_set_by_user INTEGER NOT NULL DEFAULT 0,
+    confidence          REAL,
+    scan_id             TEXT,               -- data/scans/<scan_id>/ holds its frames
+    created_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pulls_pack ON pulls(pack_id);
 """
 
 
@@ -156,14 +180,37 @@ def list_sets(conn: sqlite3.Connection) -> list[dict]:
 
 
 def search_cards(conn: sqlite3.Connection, q: str, limit: int = 25) -> list[dict]:
+    """Cards by name, or by the number printed on the card ("078", "78", "078/103"),
+    or both ("eevee 078"). Newest sets first."""
+    words = q.strip().split()
+    name_words, number, total = [], None, None
+    for w in words:
+        m = re.fullmatch(r"#?(\d{1,3})(?:/(\d{1,3}))?", w)
+        if m and number is None:
+            number, total = int(m.group(1)), int(m.group(2)) if m.group(2) else None
+        else:
+            name_words.append(w)
+    where, args = [], []
+    for w in name_words:
+        where.append("c.name LIKE ? COLLATE NOCASE")
+        args.append(f"%{w}%")
+    if number is not None:
+        # local ids are zero padded ("078"); some have prefixes (e.g. "TG05"), which match by name
+        where.append("CAST(c.local_id AS INTEGER) = ? AND c.local_id GLOB '[0-9]*'")
+        args.append(number)
+    if total is not None:
+        where.append("s.official_count = ?")
+        args.append(total)
+    if not where:
+        return []
     rows = conn.execute(
-        """SELECT c.id, c.name, c.local_id, c.rarity, c.set_id, s.name AS set_name, s.official_count
+        f"""SELECT c.id, c.name, c.local_id, c.rarity, c.set_id, s.name AS set_name, s.official_count
            FROM cards c JOIN sets s ON s.id = c.set_id
-           WHERE c.name LIKE ? COLLATE NOCASE
+           WHERE {" AND ".join(where)}
            ORDER BY s.release_date DESC, c.local_id LIMIT ?""",
-        (f"%{q}%", limit),
+        (*args, limit),
     ).fetchall()
-    return [dict(r) for r in rows]
+    return [dict(r) | {"image_url": f"/api/cards/{r['id']}/image"} for r in rows]
 
 
 def price_history(conn: sqlite3.Connection, card_id: str) -> list[dict]:
