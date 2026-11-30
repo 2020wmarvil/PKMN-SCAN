@@ -40,6 +40,7 @@ class ScanSession:
         # used to pick between reprints with identical art
         self.pack_sets: dict[str, float] = {}
         self.identify = _ident_ready()
+        self.tracker.identify = self._quick_identify if self.identify else None
 
     def settings(self) -> dict:
         return {
@@ -82,6 +83,7 @@ class ScanSession:
                 setattr(self.tracker.cfg, k, int(v) if names[k] in ("int", int) else float(v))
         if "identify" in msg:
             self.identify = bool(msg["identify"]) and _ident_ready()
+            self.tracker.identify = self._quick_identify if self.identify else None
         if msg.get("reset"):
             self.tracker.reset()
         if msg.get("reset") or msg.get("new_pack"):
@@ -94,6 +96,7 @@ class ScanSession:
         if frame is None:
             return {"type": "error", "message": "could not decode frame"}
         h, w = frame.shape[:2]
+        timing = {"decode": (time.perf_counter() - t0) * 1000}
         self._frame_no += 1
         if self.recording and self._frame_no % RECORD_EVERY == 0:
             self._recorded += 1
@@ -103,13 +106,17 @@ class ScanSession:
                 (config.DATA_DIR / self.recording / "settings.json").write_text(json.dumps(self.settings(), indent=1))
 
         use_sam = self.detector == "sam" and self.target is not None  # SAM needs the box to know where to look
+        t1 = time.perf_counter()
         if use_sam:
             det, dbg = sam_detect.shared().detect(frame, self.target, return_debug=True)
         else:
             det, dbg = detect_card(frame, target=self.target, return_debug=True)
         if not self.debug:
             dbg = None
+        t2 = time.perf_counter()
+        timing["detect"] = (t2 - t1) * 1000
         up = self.tracker.update(frame, det)
+        timing["track"] = (time.perf_counter() - t2) * 1000
 
         msg: dict = {
             "type": "frame",
@@ -142,7 +149,8 @@ class ScanSession:
                 "sharpness": round(up.lock.sharpness, 1),
                 "image": data_url(up.lock.warp, 90),
                 "saved_as": saved,
-                "match": self._identify(up.lock.warp) if self.identify else None,
+                "quick": up.lock.quick,
+                "match": self._identify(up.lock.warp, up.lock.match) if self.identify else None,
             }
         if dbg is not None:
             msg["debug"] = {
@@ -152,13 +160,26 @@ class ScanSession:
                 "warp": data_url(warp_card(frame, det.corners, (315, 440)), 80) if det is not None else None,
             }
         msg["proc_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        msg["timing"] = {k: round(v, 1) for k, v in timing.items()}
         return msg
 
-    def _identify(self, warp: np.ndarray) -> dict | None:
+    def _quick_identify(self, warp: np.ndarray):
+        """For the tracker's quick lock: frames must agree on the art."""
         from ..ident import identify
 
         t0 = time.perf_counter()
         m = identify.shared().identify(warp, self.pack_sets)
+        m.ms = (time.perf_counter() - t0) * 1000
+        return m.art_key, m.art_confidence, m
+
+    def _identify(self, warp: np.ndarray, m=None) -> dict | None:
+        """Final match for a lock (reuses the quick-lock match when there is one)."""
+        from ..ident import identify
+
+        t0 = time.perf_counter()
+        if m is None:
+            m = identify.shared().identify(warp, self.pack_sets)
+            m.ms = (time.perf_counter() - t0) * 1000
         # Learn the pack's set from confident matches that didn't lean on the pack itself.
         if m.confidence >= 0.8 and m.printing_reason != identify.REASON_PACK:
             s = identify.set_of(m.card_id)
@@ -167,7 +188,7 @@ class ScanSession:
         out["card"] = card_info(m.card_id)
         out["alternatives"] = [{"card_id": c, "p": round(p, 4), "name": (card_info(c) or {}).get("name")} for c, p in m.alternatives]
         out["pack_sets"] = dict(self.pack_sets)
-        out["ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        out["ms"] = round(m.ms, 1)
         return out
 
     @staticmethod

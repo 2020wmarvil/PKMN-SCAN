@@ -134,7 +134,8 @@
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const grab = document.createElement("canvas"), gctx = grab.getContext("2d");
-let ws, busy = false, sentAt = 0, last = null, frames = [], settings = null;
+let ws, busy = false, sentAt = 0, grabAt = 0, encodeMs = 0, last = null, frames = [], settings = null;
+window.__perf = [];  // per-frame timings, read by the benchmark script
 
 const SLIDERS = [
   ["min_sharpness", "min sharpness", 0, 300, 1],
@@ -199,8 +200,9 @@ function connect() {
 function pump() {
   if (busy || ws?.readyState !== 1 || !video.videoWidth) return;
   busy = true;
+  grabAt = performance.now();
   gctx.drawImage(video, 0, 0, grab.width, grab.height);
-  grab.toBlob((b) => { sentAt = performance.now(); b.arrayBuffer().then((buf) => ws.send(buf)); }, "image/jpeg", +$("quality").value);
+  grab.toBlob((b) => { sentAt = performance.now(); encodeMs = sentAt - grabAt; b.arrayBuffer().then((buf) => ws.send(buf)); }, "image/jpeg", +$("quality").value);
 }
 
 function onFrame(m) {
@@ -209,6 +211,8 @@ function onFrame(m) {
   frames.push(now); while (frames[0] < now - 1000) frames.shift();
   $("fps").textContent = frames.length;
   $("rtt").textContent = Math.round(now - sentAt) + "ms";
+  window.__perf.push({ t: now, loop: now - grabAt, encode: encodeMs, rtt: now - sentAt, proc: m.proc_ms, timing: m.timing, state: m.state, det: !!m.detection, size: m.frame_size, sharp: m.sharpness, steady: m.steady, lock: m.lock ? { seq: m.lock.seq, id: m.lock.match?.card_id, ms: m.lock.match?.ms } : null });
+  if (window.__perf.length > 3000) window.__perf.shift();
   $("proc").textContent = m.proc_ms + "ms";
   $("state").textContent = m.state; $("state").className = "state-" + m.state;
   const d = m.detection;

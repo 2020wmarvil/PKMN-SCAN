@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, Callable
 
 import cv2
 import numpy as np
@@ -36,6 +37,12 @@ class TrackerConfig:
     min_sharpness: float = 8.0    # Laplacian variance of the flattened card. Real C920 cards: ~14 sharp, ~5 motion-blurred
     lost_frames: int = 5          # frames without a card before we call it removed
     change_threshold: float = 0.45  # thumbnail difference that means "different card"
+    # Quick lock: when an identify function is given, identify every sharp frame
+    # while tracking and lock as soon as `agree_frames` frames in a row name the
+    # same card with at least `quick_confidence`, without waiting for steady_frames.
+    agree_frames: int = 2
+    quick_confidence: float = 0.85
+    quick_move: float = 0.05      # corners may move this much per frame (fraction of diagonal) and still count
 
 
 @dataclass
@@ -44,6 +51,8 @@ class LockEvent:
     warp: np.ndarray  # flattened card, 630x880 BGR
     corners: np.ndarray
     sharpness: float
+    match: Any = None   # identify result that triggered a quick lock, if any
+    quick: bool = False
 
 
 @dataclass
@@ -66,9 +75,16 @@ def thumb_diff(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.mean(np.abs(a - b)))
 
 
+# identify(warp) -> (card key, confidence, full result)
+IdentifyFn = Callable[[np.ndarray], "tuple[str, float, Any]"]
+
+
 class CardTracker:
-    def __init__(self, config: TrackerConfig | None = None) -> None:
+    def __init__(self, config: TrackerConfig | None = None, identify: IdentifyFn | None = None) -> None:
         self.cfg = config or TrackerConfig()
+        self.identify = identify
+        self._agree_key: str | None = None
+        self._agree_n = 0
         self.state = State.SEARCHING
         self.seq = 0
         self._prev: np.ndarray | None = None
@@ -77,7 +93,7 @@ class CardTracker:
         self._locked_thumb: np.ndarray | None = None
 
     def reset(self) -> None:
-        self.__init__(self.cfg)
+        self.__init__(self.cfg, self.identify)
 
     def update(self, frame_bgr: np.ndarray, det: Detection | None) -> TrackerUpdate:
         cfg = self.cfg
@@ -85,6 +101,7 @@ class CardTracker:
             self._missing += 1
             self._steady = 0
             self._prev = None
+            self._agree_key, self._agree_n = None, 0
             if self._missing >= cfg.lost_frames:
                 self.state, self._locked_thumb = State.SEARCHING, None
             elif self.state == State.TRACKING:
@@ -94,16 +111,16 @@ class CardTracker:
         self._missing = 0
         corners = det.corners
         diag = float(np.linalg.norm(corners[2] - corners[0]))
-        if self._prev is not None and np.max(np.linalg.norm(corners - self._prev, axis=1)) < cfg.steady_move * diag:
-            self._steady += 1
-        else:
-            self._steady = 0
+        move = np.inf if self._prev is None else float(np.max(np.linalg.norm(corners - self._prev, axis=1))) / max(diag, 1.0)
+        self._steady = self._steady + 1 if move < cfg.steady_move else 0
         self._prev = corners
         progress = min(1.0, self._steady / cfg.steady_frames)
 
         if self._steady < cfg.steady_frames:
             if self.state == State.SEARCHING:
                 self.state = State.TRACKING
+            if self.state == State.TRACKING and self.identify is not None and move < cfg.quick_move:
+                return self._try_quick(frame_bgr, det, progress)
             return TrackerUpdate(self.state, det, progress, None, None, None)
 
         warp = warp_card(frame_bgr, corners)
@@ -119,8 +136,31 @@ class CardTracker:
         if sharp < cfg.min_sharpness:
             return TrackerUpdate(self.state, det, progress, sharp, None, change)
 
+        return self._lock(det, warp, sharp, thumb, change)
+
+    def _lock(self, det, warp, sharp, thumb, change, match=None) -> TrackerUpdate:
         self.seq += 1
         self.state = State.LOCKED
         self._locked_thumb = thumb
-        lock = LockEvent(self.seq, warp, corners.copy(), sharp)
+        self._agree_key, self._agree_n = None, 0
+        lock = LockEvent(self.seq, warp, det.corners.copy(), sharp, match, match is not None)
         return TrackerUpdate(self.state, det, 1.0, sharp, lock, change)
+
+    def _try_quick(self, frame_bgr, det, progress) -> TrackerUpdate:
+        """Identify this frame; lock if it agrees with the previous ones."""
+        cfg = self.cfg
+        warp = warp_card(frame_bgr, det.corners)
+        sharp = sharpness(warp)
+        if sharp < cfg.min_sharpness:
+            self._agree_key, self._agree_n = None, 0
+            return TrackerUpdate(self.state, det, progress, sharp, None, None)
+        key, conf, match = self.identify(warp)
+        if conf < cfg.quick_confidence:
+            self._agree_key, self._agree_n = None, 0
+        elif key == self._agree_key:
+            self._agree_n += 1
+        else:
+            self._agree_key, self._agree_n = key, 1
+        if self._agree_n >= cfg.agree_frames:
+            return self._lock(det, warp, sharp, thumbnail(warp), None, match)
+        return TrackerUpdate(self.state, det, max(progress, self._agree_n / cfg.agree_frames), sharp, None, None)

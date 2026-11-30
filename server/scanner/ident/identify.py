@@ -45,11 +45,15 @@ class Match:
     printing_scores: dict[str, float] = field(default_factory=dict)
     printing_reason: str = "only printing"
     alternatives: list[tuple[str, float]] = field(default_factory=list)  # other art groups
+    art_confidence: float = 1.0  # how sure we are of the art, ignoring which printing
+    art_key: str = ""            # same for every printing with this art
+    ms: float = 0.0              # time taken, filled in by the caller
 
     def to_dict(self) -> dict:
         return {
             "card_id": self.card_id,
             "confidence": round(self.confidence, 4),
+            "art_confidence": round(self.art_confidence, 4),
             "art_similarity": round(self.art_similarity, 4),
             "flipped": self.flipped,
             "printings": self.printings,
@@ -172,7 +176,7 @@ class Identifier:
             card_id, p_print, reason, scores = self._pick_printing(warp_bgr, flipped, printings, session_sets or {})
 
         alts = [(self.ids[group_best[g]], p) for g, p in ranked[1:4]]
-        return Match(card_id, p_art * p_print, float(s[top[0]]), flipped, printings, scores, reason, alts)
+        return Match(card_id, p_art * p_print, float(s[top[0]]), flipped, printings, scores, reason, alts, p_art, printings[0])
 
     def _pick_printing(self, warp_bgr, flipped, printings, session_sets):
         gray = cv2.cvtColor(cv2.resize(warp_bgr, (630, 880)), cv2.COLOR_BGR2GRAY).astype(np.float32)
