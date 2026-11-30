@@ -23,13 +23,17 @@ Code in `server/scanner/ident/` (`augment.py`, `model.py`, `train.py`, `index.py
 - Reprints with identical art: the pack's set (learned from the other cards in the pack), then the set code / number strip.
 - Accuracy check against more real cards (a full pack or two, recorded).
 
-## Phase 4: Detect the variant
-- Use the price list to know which variants exist.
-- Measure foil sparkle across frames in the border vs the art box (reverse holo vs holo vs normal).
-- Tune thresholds on your real cards.
-
-## Phase 5: The real UI (mockup I)
+## Phase 4: The real UI (mockup I)
 - Port mockup I to Vite + TypeScript, wired to the server over WebSocket.
-- Live webcam, reveal on lock, 10 pack slots, KPIs, tooltips, summary screen, variant correction.
+- Live webcam, reveal on lock, 10 pack slots, KPIs, tooltips, summary screen.
+- Variant without detection: the price list says which variants exist; default to the most likely one and let the user switch it with one click (mockup I's variant switch).
 - Correcting a wrong match: hover-only "replace" button on the revealed card opening a card search (mockup N). Save corrections as labelled captures.
+- Save the tracked frames of every scanned card with its final card and variant (after any fix), so pack openings build the foil training set.
 - Session history saved to SQLite.
+
+## Phase 5: Detect the variant (last, needs real foil cards)
+Moved to the end: there are no foil cards to train or test on yet. Every pack has reverse holo slots, so the frames saved in phase 4 become the data. See "Variants" in DECISIONS.md.
+- Hints first: variants that exist per the price list, and the pack slot order (commons, uncommons, reverse holo slots, rare).
+- A small foil classifier, separate from the identity model, comparing border and art-box crops; vote across the tracked frames.
+- Optional warm start on synthetic foil painted onto the scans; only trusted once checked against real foils.
+- Normal cards on hand serve as the "no foil" examples now.
