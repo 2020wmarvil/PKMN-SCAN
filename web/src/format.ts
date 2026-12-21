@@ -27,7 +27,7 @@ export const TIPS = {
   conf: "Average match confidence across the pack.",
   match: "How sure the scanner is that this is the right card.\nUnder 90% is flagged red: double-check it, and use replace if it's wrong.",
   trend: "Direction over the last 30 days, from Cardmarket (EU) average sale prices.\nHidden for cards under $1, where a few cents look like huge swings.",
-  variant: "Not detected yet: guessed from which variants exist and the card's place in the pack.\nClick a variant on the card panel to change it.",
+  variant: "Guessed from which variants exist and the card's place in the pack.\nClick a variant on the card panel to change it.",
 };
 
 export const variantsOf = (c: CardInfo) => Object.keys(c.price.variants);

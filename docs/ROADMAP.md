@@ -29,12 +29,5 @@ Code in `web/` (Vite + TypeScript, no framework) and `server/scanner/packs.py`.
 - Live webcam, reveal on lock, 10 pack slots, KPIs, tooltips, summary screen.
 - Variant without detection: the price list says which variants exist; default to the most likely one and let the user switch it with one click (mockup I's variant switch).
 - Correcting a wrong match: hover-only "replace" button on the revealed card opening a card search (mockup N). Save corrections as labelled captures.
-- Save the tracked frames of every scanned card with its final card and variant (after any fix), so pack openings build the foil training set.
+- Save the tracked frames of every scanned card with its final card and variant (after any fix), as labelled real captures for the identifier.
 - Session history saved to SQLite.
-
-## Phase 5: Detect the variant (last, needs real foil cards)
-Moved to the end: there are no foil cards to train or test on yet. Every pack has reverse holo slots, so the frames saved in phase 4 become the data. See "Variants" in DECISIONS.md.
-- Hints first: variants that exist per the price list, and the pack slot order (commons, uncommons, reverse holo slots, rare).
-- A small foil classifier, separate from the identity model, comparing border and art-box crops; vote across the tracked frames.
-- Optional warm start on synthetic foil painted onto the scans; only trusted once checked against real foils.
-- Normal cards on hand serve as the "no foil" examples now.
