@@ -40,13 +40,7 @@ function headerHTML() {
   const k = (id: string, l: string, tip: string, cls = "") =>
     `<div class="kpi" data-tip="${esc(tip)}"><div class="lbl">${l}</div><div class="v ${cls}" id="${id}">-</div></div>`;
   return `<div class="brand">PKMN//SCAN</div>
-    ${k("k-total", "Pack value", TIPS.total, "amber")}${k("k-count", "Cards", TIPS.count)}${k("k-best", "Best pull", TIPS.best)}${k("k-rest", "W/o best", TIPS.rest)}${k("k-conf", "Avg match", TIPS.conf)}
-    <div class="actions">
-      <button id="mirror" data-tip="Flip the camera preview like a mirror. Scanning is not affected.">mirror</button>
-      <a href="/debug" target="_blank"><button data-tip="Open the scanner's debug page (detection, timings, settings)">debug</button></a>
-      <button id="reset" data-tip="Save this pack to history and start a new one">new pack</button>
-      <button class="primary" id="finish" data-tip="End the pack and show the summary">finish</button>
-    </div>`;
+    ${k("k-total", "Pack value", TIPS.total, "amber")}${k("k-count", "Cards", TIPS.count)}${k("k-best", "Best pull", TIPS.best)}${k("k-rest", "W/o best", TIPS.rest)}${k("k-conf", "Avg match", TIPS.conf)}`;
 }
 
 function renderKPIs() {
@@ -338,19 +332,23 @@ function render(animate: boolean) {
 
 function boot() {
   $("hdr").innerHTML = headerHTML();
-  const mirrored = localStorage.getItem("mirror") !== "0";
-  $("cam").classList.toggle("mirror", mirrored);
-  $("mirror").classList.toggle("primary", mirrored);
-  $("mirror").onclick = () => {
-    const on = !$("cam").classList.contains("mirror");
-    $("cam").classList.toggle("mirror", on);
-    $("mirror").classList.toggle("primary", on);
-    localStorage.setItem("mirror", on ? "1" : "0");
-  };
-  $("finish").onclick = showSummary;
-  $("reset").onclick = () => { UI.selected = null; void pack.newPack().then(() => scanner.send({ new_pack: true })); };
+  $("cam").classList.toggle("mirror", localStorage.getItem("mirror") !== "0");
 
   document.addEventListener("keydown", (e) => {
+    // Shortcuts (no buttons): M mirror the preview, N new pack, F finish (summary).
+    const typing = (e.target as HTMLElement).tagName === "INPUT";
+    if (!typing && !summaryOpen() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const key = e.key.toLowerCase();
+      if (key === "m") {
+        const on = !$("cam").classList.contains("mirror");
+        $("cam").classList.toggle("mirror", on);
+        localStorage.setItem("mirror", on ? "1" : "0");
+        toast(on ? "Preview mirrored" : "Preview not mirrored");
+        return;
+      }
+      if (key === "n") { UI.selected = null; void pack.newPack().then(() => scanner.send({ new_pack: true })); toast("New pack"); return; }
+      if (key === "f") { showSummary(); return; }
+    }
     if (summaryOpen()) {
       if (e.key === "Enter") { e.preventDefault(); void again(); }
       else if (e.key === "Escape") $("summary").classList.remove("show");

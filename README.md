@@ -43,6 +43,8 @@ uv run uvicorn scanner.api:app --port 8000
 
 Open http://localhost:8000 and allow camera access.
 
+Keys: **F** finish the pack (shows the summary), **N** new pack, **M** mirror the preview.
+
 - Rebuild the index after a sync adds cards; retrain after a new set or two.
 - `npm run dev` in `web/` serves the UI with hot reload on :5173.
 - http://localhost:8000/debug shows the detector at work; http://localhost:8000/docs lists the API.
