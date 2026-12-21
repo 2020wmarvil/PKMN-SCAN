@@ -334,7 +334,7 @@ $("newpack").onclick = () => { send({ new_pack: true }); $("packinfo").textConte
 
 function esc(t) { return String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 function usd(v) { return v == null ? "no price" : "$" + v.toFixed(2); }
-// Variant detection is phase 4, so show every variant's market price for now.
+// Variant detection is phase 5 (the last one), so show every variant's market price for now.
 function prices(p) {
   const v = Object.values(p?.variants || {});
   return v.length ? v.map((x) => `${esc(x.label)} <b>${usd(x.market)}</b>`).join(" · ") : "no price";

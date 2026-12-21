@@ -23,3 +23,6 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Built UI (web/ -> npm run build)
+server/static/app/

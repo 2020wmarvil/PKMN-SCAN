@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PKMN//SCAN</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<header id="hdr"></header>
+<section class="stage" id="stage">
+  <div class="cam mirror" id="cam">
+    <video id="video" muted playsinline></video>
+    <canvas id="overlay"></canvas>
+    <div class="cam-ph" id="cam-ph">starting the webcam…</div>
+    <div class="cam-st" id="cam-st"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div class="scrim"></div>
+  <div class="reveal" id="reveal"></div>
+</section>
+<section class="slots-wrap">
+  <div class="slots" id="slots"></div>
+  <div class="totals" id="totals"></div>
+</section>
+<div class="summary" id="summary"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
