@@ -7,9 +7,8 @@ Local webcam app that identifies modern English Pokémon cards in real time and 
 - Changes reach `main` only through pull requests from `dev` against `main`.
 
 ## Where things are
-- `docs/DECISIONS.md`: scope, stack, data source, and design decisions (with the reasoning). Update it when a decision changes.
-- `docs/ROADMAP.md`: build phases.
-- `mockups/`: clickable HTML mockups. `mockups/i-pack-slots.html` is the chosen UI design.
+- `web/`: the scanner UI (Vite + TypeScript, no framework). `npm run build` writes it to `server/static/app`.
+- `docs/img/`: README screenshots.
 - `server/`: Python backend (FastAPI, SQLite cache, card data sync, computer vision).
 
 ## Data

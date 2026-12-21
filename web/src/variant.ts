@@ -1,4 +1,4 @@
-// Variant guess until there's a foil detector (roadmap phase 5).
+// Variant guess (variants aren't detected from the image).
 //
 // 1. The TCGplayer price list says which variants exist; often only one does.
 // 2. Modern English boosters come in a fixed order: commons, uncommons, then two

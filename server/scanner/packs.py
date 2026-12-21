@@ -3,8 +3,8 @@ that go with each scan's saved frames.
 
 Every lock saves its frames under data/scans/<scan_id>/ (see vision/session.py).
 When a pull is created or edited, label.json in that folder records the final
-card and variant, so pack openings build a labelled set (for the identifier and,
-later, the foil classifier). A pull whose card was replaced by the user is also
+card and variant, so pack openings build a labelled set of real captures for
+the identifier. A pull whose card was replaced by the user is also
 copied to data/captures/ and added to data/ident/real_labels.json, which training
 uses as its real-world check.
 """
