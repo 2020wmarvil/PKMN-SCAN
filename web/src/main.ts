@@ -1,4 +1,4 @@
-// PKMN//SCAN UI: mockup I (pack slots) with mockup N (replace by search), live.
+// PKMN//SCAN UI: live webcam, card reveal, pack slots, replace by search.
 import "./styles.css";
 import { api } from "./api";
 import {
@@ -42,7 +42,6 @@ function headerHTML() {
   return `<div class="brand">PKMN//SCAN</div>
     ${k("k-total", "Pack value", TIPS.total, "amber")}${k("k-count", "Cards", TIPS.count)}${k("k-best", "Best pull", TIPS.best)}${k("k-rest", "W/o best", TIPS.rest)}${k("k-conf", "Avg match", TIPS.conf)}
     <div class="actions">
-      <span class="lbl" id="conn-l" data-tip="Connection to the local scan server"><span class="conn" id="conn"></span><span id="conn-t">connecting</span></span>
       <button id="mirror" data-tip="Flip the camera preview like a mirror. Scanning is not affected.">mirror</button>
       <a href="/debug" target="_blank"><button data-tip="Open the scanner's debug page (detection, timings, settings)">debug</button></a>
       <button id="reset" data-tip="Save this pack to history and start a new one">new pack</button>
@@ -121,7 +120,7 @@ function renderReveal(animate: boolean) {
   if (UI.finding) drawFinder();
 }
 
-// ------------------------------------------------------------------ replace (mockup N)
+// ------------------------------------------------------------------ replace by search
 
 let searchTimer = 0, searchSeq = 0;
 
@@ -315,8 +314,6 @@ const scanner = new Scanner(video, {
   settings(m) { UI.settings = m; camStatus(); },
   connection(ok) {
     UI.connected = ok;
-    $("conn").classList.toggle("ok", ok);
-    $("conn-t").textContent = ok ? "live" : "offline";
     if (ok) syncPackSets();
     camStatus();
   },

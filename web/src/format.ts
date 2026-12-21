@@ -1,4 +1,4 @@
-// Formatting and small view helpers, ported from mockups/common.js and e-base.js.
+// Formatting and small view helpers.
 import type { CardInfo, Trend } from "./types";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

@@ -47,9 +47,3 @@ Open http://localhost:8000 and allow camera access.
 - `npm run dev` in `web/` serves the UI with hot reload on :5173.
 - http://localhost:8000/debug shows the detector at work; http://localhost:8000/docs lists the API.
 - Tests: `uv run pytest` in `server/`.
-
-## More
-
-- [docs/DECISIONS.md](docs/DECISIONS.md): why things are built the way they are.
-- [docs/ROADMAP.md](docs/ROADMAP.md): build phases.
-- `mockups/index.html`: the UI design rounds.
